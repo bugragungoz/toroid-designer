@@ -1,0 +1,37 @@
+{
+  "id": "T90-26",
+  "shape": "T90",
+  "material": "26",
+  "od_mm": 22.86,
+  "id_mm": 13.97,
+  "ht_mm": 9.53,
+  "od_max_coated_mm": 23.37,
+  "id_min_coated_mm": 13.46,
+  "ht_max_coated_mm": 10.16,
+  "tol_in": { "od": 0.020, "id": 0.020, "ht": 0.025 },
+  "al_nh": 70.0,
+  "al_tol_pct": 10,
+  "le_cm": 5.78,
+  "ae_cm2": 0.395,
+  "ve_cm3": 2.28,
+  "wa_cm2": 1.42,
+  "sa_cm2": 21.0,
+  "mlt_cm": 3.70,
+  "mass_g": 16,
+  "winding_table": {
+    "awg": [10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30],
+    "diameter_mm": [2.500, 2.000, 1.600, 1.250, 1.000, 0.800, 0.630, 0.500, 0.400, 0.315, 0.250],
+    "single_layer_turns": [11, 15, 19, 25, 31, 39, 50, 63, 79, 99, 123],
+    "single_layer_rdc_ohm": [0.0013, 0.0029, 0.0058, 0.0122, 0.0240, 0.0480, 0.0978, 0.1959, 0.3907, 0.7788, 1.5],
+    "full_winding_turns": [12, 18, 28, 43, 66, 102, 159, 245, 380, 588, 910],
+    "full_winding_rdc_ohm": [0.0015, 0.0035, 0.0086, 0.0209, 0.0510, 0.1254, 0.3109, 0.7620, 1.9, 4.6, 11.4]
+  },
+  "sources": {
+    "geometry": "T90-26 datasheet rev. 2022-Oct-18 (OD/ID/HT nominal and coated limits)",
+    "tolerance": "Catalog printed p.4 (PDF p.6): T80-T141 OD/ID +-0.020 in, Ht +-0.025 in",
+    "al_nh": "T90-26 datasheet; catalog printed p.9 (PDF p.11): 70.0 nH/N^2",
+    "le_ae_ve": "T90-26 datasheet; catalog printed p.9 (PDF p.11): 5.78 cm, 0.395 cm^2, 2.28 cm^3",
+    "wa_sa_mlt": "T90-26 datasheet: WA 1.42 cm^2, sa 21.0 cm^2, mlt 3.70 cm. Catalog winding tables p.64-65 list T90 MLT 3.64 cm and SA 22.4 cm^2",
+    "winding_table": "T90-26 datasheet winding table (single layer / full winding, Rdc at 20 C)"
+  }
+}

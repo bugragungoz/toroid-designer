@@ -1,0 +1,72 @@
+{
+  "id": "26",
+  "name": "Mix -26 (75u)",
+  "vendor": "Micrometals",
+  "mu_i": 75,
+  "color_code": "Yellow/White",
+  "description": "Most popular, cost-effective general-purpose material.",
+  "al_tolerance_pct": 10,
+  "dc_bias": [
+    {
+      "id": "catalog",
+      "label": "Catalog fit: sqrt((a+cH+eH^2)/(1+bH+dH^2))",
+      "model": "rational_sqrt",
+      "a": 10090,
+      "b": 0.00505,
+      "c": 13.1,
+      "d": 0.00117,
+      "e": 0.0212,
+      "source": "Micrometals T-series catalog, 'Magnetic Characteristics', printed p.28 (PDF p.30)"
+    },
+    {
+      "id": "datasheet",
+      "label": "T90-26 datasheet fit: 1/(a+bH^c)+d",
+      "model": "inverse_power",
+      "a": 0.01,
+      "b": 9.7e-06,
+      "c": 1.72,
+      "d": 0.0,
+      "source": "T90-26 datasheet rev. 2022-Oct-18, 'DC Saturation' block"
+    }
+  ],
+  "dc_bias_check": {
+    "h_oe": 50,
+    "nominal_pct": 55.2,
+    "min_pct": 47.4,
+    "source": "T90-26 datasheet rev. 2022-Oct-18, 'DC Saturation' block (Hdc = 50 Oe)"
+  },
+  "core_loss": {
+    "model": "micrometals",
+    "a": 1000000000.0,
+    "b": 110000000.0,
+    "c": 1900000.0,
+    "d": 1.9e-13,
+    "source": "Catalog printed p.28 (PDF p.30) and T90-26 datasheet; B = peak AC flux density [G], f [Hz], result [mW/cm^3]"
+  },
+  "core_loss_check": {
+    "bpk_g": 140,
+    "f_hz": 100000,
+    "nominal_mw_cm3": 83,
+    "max_mw_cm3": 95,
+    "source": "T90-26 datasheet, 'Core Loss' block"
+  },
+  "thermal": {
+    "factor": 1.0,
+    "exponent": 0.833,
+    "source": "Catalog printed p.37 (PDF p.39): temp-rise factor 1.000 C/(mW/cm^2), exponent 0.833; consistent with winding tables p.64-65 (PDF p.66-67)"
+  },
+  "core_loss_checks": [
+    {
+      "bpk_g": 225,
+      "f_hz": 50000,
+      "nominal_mw_cm3": 89,
+      "max_mw_cm3": 0,
+      "source": "Micrometals T-series catalog, 'Core loss comparison', printed p.1 (PDF p.3)"
+    }
+  ],
+  "dc_bias_check_catalog": {
+    "h_oe": 50,
+    "nominal_pct": 51,
+    "source": "Micrometals T-series catalog, 'Permeability with DC bias, Hdc = 50 Oe', printed p.1 (PDF p.3)"
+  }
+}

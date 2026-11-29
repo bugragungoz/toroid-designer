@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <title>Toroid Designer</title>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="14.08" fill="#131110" stroke="#f4f1ec" stroke-opacity="0.18"/>
+  <circle cx="32" cy="30" r="14" fill="none" stroke="#f4f1ec" stroke-opacity="0.9" stroke-width="8"/>
+  <g stroke="#3ddc84" stroke-width="2.4" stroke-linecap="round">
+    <line x1="27.36" y1="36.88" x2="20.98" y2="46.33"/>
+    <line x1="24.39" y1="33.32" x2="13.94" y2="37.87"/>
+    <line x1="23.80" y1="28.72" x2="12.54" y2="26.96"/>
+    <line x1="25.77" y1="24.52" x2="17.21" y2="16.99"/>
+    <line x1="29.68" y1="22.03" x2="26.50" y2="11.08"/>
+    <line x1="34.32" y1="22.03" x2="37.50" y2="11.08"/>
+    <line x1="38.23" y1="24.52" x2="46.79" y2="16.99"/>
+    <line x1="40.20" y1="28.72" x2="51.46" y2="26.96"/>
+    <line x1="39.61" y1="33.32" x2="50.06" y2="37.87"/>
+    <line x1="36.64" y1="36.88" x2="43.02" y2="46.33"/>
+  </g>
+  <path d="M20.98 46.33 V55" fill="none" stroke="#3ddc84" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M43.02 46.33 V55" fill="none" stroke="#3ddc84" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

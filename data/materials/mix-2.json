@@ -1,0 +1,57 @@
+{
+  "id": "2",
+  "name": "Mix -2 (10u)",
+  "vendor": "Micrometals",
+  "mu_i": 10,
+  "color_code": "Red/Clear",
+  "al_tolerance_pct": 5,
+  "description": "Low permeability, low loss. Few turns of DC bias.",
+  "dc_bias": [
+    {
+      "id": "catalog",
+      "label": "Catalog fit: sqrt((a+cH+eH^2)/(1+bH+dH^2))",
+      "model": "rational_sqrt",
+      "a": 10000,
+      "b": 0.000613,
+      "c": 5.22,
+      "d": 3.51e-06,
+      "e": 0.00464,
+      "source": "Micrometals T-series catalog, 'Magnetic Characteristics', printed p.28 (PDF p.30)"
+    }
+  ],
+  "dc_bias_check": {
+    "h_oe": 50,
+    "nominal_pct": 99,
+    "min_pct": null,
+    "source": "Micrometals T-series catalog, 'Permeability with DC bias, Hdc = 50 Oe', printed p.1 (PDF p.3)"
+  },
+  "core_loss": {
+    "model": "micrometals",
+    "a": 4000000000.0,
+    "b": 300000000.0,
+    "c": 2700000.0,
+    "d": 8e-15,
+    "source": "Micrometals T-series catalog, printed p.28 (PDF p.30); B = peak AC flux density [G], f [Hz], result [mW/cm^3]"
+  },
+  "core_loss_checks": [
+    {
+      "bpk_g": 225,
+      "f_hz": 50000,
+      "nominal_mw_cm3": 28,
+      "max_mw_cm3": 0,
+      "source": "Micrometals T-series catalog, 'Core loss comparison', printed p.1 (PDF p.3)"
+    },
+    {
+      "bpk_g": 140,
+      "f_hz": 100000,
+      "nominal_mw_cm3": 19,
+      "max_mw_cm3": 0,
+      "source": "Micrometals T-series catalog, 'Core loss comparison', printed p.1 (PDF p.3)"
+    }
+  ],
+  "thermal": {
+    "factor": 1.0,
+    "exponent": 0.833,
+    "source": "Micrometals T-series catalog, printed p.37 (PDF p.39): temp-rise factor 1.000 C/(mW/cm^2), exponent 0.833"
+  }
+}

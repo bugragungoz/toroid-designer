@@ -1,0 +1,8 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+ui/public/toroid_wasm.wasm
+*.pdf
+.DS_Store
+.claude/

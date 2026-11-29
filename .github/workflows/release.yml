@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  # Manual: builds the installer and attaches it to a draft release of the given tag.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - run: cargo test -p toroid-core
+      - run: npm run wasm
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Toroid Designer v__VERSION__
+          releaseBody: Windows installer. See README for the model and its limits.
+          releaseDraft: true

@@ -1,0 +1,13 @@
+[package]
+name = "toroid-core"
+description = "Calculation engine for iron-powder toroid inductors in 4-switch buck-boost converters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "toroid_core"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "toroid-wasm"
+description = "WebAssembly build of toroid-core (C ABI, JSON in / JSON out)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+toroid-core = { path = "../core" }
