@@ -73,10 +73,28 @@ SmartScreen uyarı gösterirse "Ek bilgi" ve "Yine de çalıştır" ile devam ed
 
 ## Model
 
-Bağıntılar, sınırlar, veri ekleme ve derleme adımları için [İngilizce README](README.md) ve
+Bağıntılar, sınırlar ve veri ekleme için [İngilizce README](README.md) ve
 doğrulama notları için [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
-## Lisans
+## Lisans ve yasal bildirim
 
-[MIT](LICENSE). Micrometals ve Texas Instruments ile bağlantısı yoktur; depoda Micrometals ya da
-TI belgesi bulunmaz, yalnızca katsayılar ve sayfa referansları vardır.
+Kaynak kod [MIT Lisansı](LICENSE) ile yayımlanır. Copyright (c) 2026 Buğra Güngöz.
+
+- **Bağımsız proje.** Toroid Designer'ın Micrometals, Inc. ya da Texas Instruments Incorporated
+  ile bağlantısı yoktur; onlar tarafından onaylanmamış ya da desteklenmemiştir. "Micrometals" ve
+  parça adları (örneğin T90-26) sahiplerinin ticari markaları ya da ürün kodlarıdır ve burada
+  yalnızca verinin hangi parçaya ait olduğunu belirtmek için kullanılır.
+- **Üçüncü taraf belgesi yok.** Depoda ve kurulum dosyasında Micrometals ya da TI kataloğu,
+  datasheet'i, uygulama notu, şekli veya metni bulunmaz. Geliştirmede kullanılan PDF'ler
+  dağıtılmaz. Yalnızca sayısal bilgiler (boyutlar, AL değerleri, yayımlanmış eğri uydurmalarının
+  katsayıları) vardır; her biri okunduğu açık belgenin sayfasına referansla verilir, böylece her
+  değer asıl belgeyle karşılaştırılabilir.
+- **Asıl belgeyi kullanın.** Yetkili kaynak üreticinin güncel datasheet'idir. Buradaki değerlerde
+  aktarma hatası olabilir ya da güncelliğini yitirmiş olabilirler; Micrometals ürünlerini ve
+  verilerini haber vermeden değiştirebilir. Datasheet'leri üreticiden edinin.
+- **Garanti yok.** Program "olduğu gibi", hiçbir garanti verilmeden sunulur ([LICENSE](LICENSE)).
+  Bir hesap yardımcısıdır, mühendislik onayı değildir; tasarımdan ve sonuçların datasheet ve
+  ölçümle kontrolünden kullanıcı sorumludur.
+- **Talep üzerine kaldırma.** Bir hak sahibi depodaki herhangi bir içeriğin haklarını ihlal
+  ettiğini düşünürse [issue açabilir](https://github.com/bugragungoz/toroid-designer/issues);
+  içerik incelenir ve haklıysa kaldırılır.

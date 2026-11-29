@@ -116,52 +116,6 @@ numbers and regenerates them. The app also reads extra files, without rebuilding
 Supported models: DC bias `rational_sqrt` and `inverse_power`, core loss `micrometals` and
 `steinmetz`.
 
-## Build and run
-
-With [Rust](https://rustup.rs) (stable, MSVC toolchain) and Node.js 20+:
-
-```bash
-npm install
-```
-
-```bash
-npm test
-```
-
-```bash
-npm run tauri dev
-```
-
-```bash
-npm run tauri build
-```
-
-The installer is written to `target/release/bundle/nsis/`. `npm test` runs the engine checks:
-the report cases, the catalog tables of every material and the T90-26 datasheet values.
-
-The same engine also runs in a browser as WebAssembly:
-
-```bash
-rustup target add wasm32-unknown-unknown
-npm run wasm
-npm run dev
-```
-
-## Layout
-
-| | |
-|---|---|
-| `core/` | calculation engine: models, solver, sweeps, core finder (no OS dependencies, unit tested) |
-| `core/tests/validation.rs` | report cases, catalog and datasheet checks |
-| `wasm/` | C-ABI WebAssembly wrapper of the engine (JSON in, JSON out) |
-| `src-tauri/` | desktop shell: engine commands, user data folder, file export |
-| `ui/` | Svelte + TypeScript front end, ECharts (SVG renderer), "Bugra" design system |
-| `data/` | material and core JSON files |
-| `scripts/build_micrometals.py` | catalog transcription with page references |
-| `docs/VERIFICATION.md` | data and model verification |
-
-The front end never computes physics; every number comes from the engine.
-
 ## How it was made
 
 Toroid Designer was built with **Claude Opus 5.5**. The models and coefficients come from the
@@ -172,10 +126,27 @@ application report SLVA535B; the T90-26 results were checked against my own hand
 
 Fonts: [Geist](https://github.com/vercel/geist-font) and
 [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), both under the SIL Open Font License
-1.1. Charts: [Apache ECharts](https://echarts.apache.org). Not affiliated with Micrometals or
-Texas Instruments; no Micrometals or TI documents are included in this repository, only
-coefficients and page references.
+1.1. Charts: [Apache ECharts](https://echarts.apache.org) (Apache License 2.0).
 
-## License
+## License and legal notice
 
-[MIT](LICENSE)
+The source code is released under the [MIT License](LICENSE). Copyright (c) 2026 Buğra Güngöz.
+
+- **Independent project.** Toroid Designer is not affiliated with, endorsed by or sponsored by
+  Micrometals, Inc. or Texas Instruments Incorporated. "Micrometals" and the part names (for
+  example T90-26) are trademarks or product designations of their owners and are used here only to
+  identify the parts the data describes.
+- **No third-party documents.** This repository and the installer contain no Micrometals or TI
+  catalogs, datasheets, application notes, figures or text. The PDFs used during development are
+  not distributed. Only numerical facts are included (dimensions, AL values and the coefficients
+  of the published curve fits), each with a reference to the page of the public document it was
+  read from, so that every value can be checked against the original.
+- **Use the original.** The manufacturer's current datasheet is the authoritative source. Values
+  here may contain transcription errors or be out of date; Micrometals may change its products
+  and data without notice. Get the datasheets from the manufacturer.
+- **No warranty.** The program is provided "as is", without warranty of any kind (see
+  [LICENSE](LICENSE)). It is a calculation aid, not an engineering approval; the user is
+  responsible for the design and for checking results against the datasheet and measurements.
+- **Removal on request.** If a rights holder considers any content in this repository to infringe
+  their rights, please [open an issue](https://github.com/bugragungoz/toroid-designer/issues) and
+  it will be reviewed and removed if justified.
