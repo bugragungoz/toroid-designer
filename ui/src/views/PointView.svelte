@@ -70,9 +70,17 @@
     return s.steps.map((t) => [t.iter, t.ipk, t.h_oe, t.mu_pct, t.mu_eff, t.l_uh, t.di, t.k, t.rel_change]);
   }
 
+  /** Mode K = ΔI_max / IL_max over the whole Vin-Vout range of the point's mode (TPS55289).
+   *  This is what the limit is checked against; the point K = ΔI / IL is information only. */
+  function modeK(s: Solution): number {
+    const e = L?.envelope;
+    const m = s.mode === 'boost' ? e?.boost : e?.buck;
+    return m?.k_mode ?? NaN;
+  }
   function kCls(s: Solution) {
     // Same rounding tolerance as the engine's acceptance checks (5e-4 relative).
-    return within(s.k, s.k_target) ? 'pass' : 'fail';
+    const k = modeK(s);
+    return Number.isFinite(k) ? (within(k, s.k_target) ? 'pass' : 'fail') : '';
   }
   function cls(id: string) {
     const c = L?.checks.find((x) => x.id === id);
@@ -95,8 +103,9 @@
     ['µeff', (s) => s.mu_eff, ''],
     ['Leff', (s) => s.l_uh, 'µH'],
     ['ΔI', (s) => s.di, 'A'],
-    ['K = ΔI/IL', (s) => s.k, ''],
-    ['K limit', (s) => s.k_target, ''],
+    ['Point K = ΔI/IL (info)', (s) => s.k, ''],
+    ['Mode K = ΔImax/ILmax', (s) => modeK(s), ''],
+    ['K limit (mode K)', (s) => s.k_target, ''],
     ['Ivalley', (s) => s.ivalley, 'A'],
     ['Irms', (s) => s.irms, 'A'],
     ['ΔB (p-p)', (s) => s.delta_b_g, 'G'],
@@ -148,7 +157,7 @@
   <div class="bar">
     <span class="muted">
       Method: <b>{app.iterate ? 'converged iteration (tol 0.01 %)' : 'first step only (report method)'}</b>.
-      Point K uses the local IL; mode K follows TPS55289 (largest ΔI over the mode divided by its largest IL).
+      The K limit is checked against mode K (TPS55289: largest ΔI over the whole mode divided by its largest IL); point K = ΔI/IL is shown for information only.
     </span>
     <button onclick={exportAll}>Export all points (CSV)</button>
   </div>
@@ -181,7 +190,8 @@
           <div><span>H</span><b>{fx(s.h_oe, 3)} Oe</b></div>
           <div><span>%µ</span><b>{fx(s.mu_pct, 2)} %</b></div>
           <div><span>ΔI</span><b>{fx(s.di, 4)} A</b></div>
-          <div class={kCls(s)}><span>K / limit</span><b>{fx(s.k, 4)} / {s.k_target}</b></div>
+          <div class={kCls(s)} title="Checked: ΔI_max / IL_max over the whole {s.mode} range (TPS55289)"><span>Mode K / limit</span><b>{fx(modeK(s), 4)} / {s.k_target}</b></div>
+          <div class="info" title="Information only: ΔI / IL at this operating point. Not checked against the limit."><span>Point K = ΔI/IL</span><b>{fx(s.k, 4)}</b></div>
           <div><span>Bpk</span><b>{fx(s.bpk_g, 1)} G</b></div>
           <div><span>P core + Cu</span><b>{fx(s.p_core_mw, 0)} + {fx(s.p_cu_mw, 0)} mW</b></div>
           <div><span>ΔT</span><b>{fx(s.dt_c, 1)} °C</b></div>

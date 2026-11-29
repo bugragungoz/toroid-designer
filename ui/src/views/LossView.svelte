@@ -29,7 +29,7 @@
     ['Ipk', 'A', (s) => s.ipk, 3],
     ['Irms', 'A', (s) => s.irms, 3],
     ['Leff', 'µH', (s) => s.l_uh, 2],
-    ['K', '', (s) => s.k, 3],
+    ['Point K = ΔI/IL (info)', '', (s) => s.k, 3],
     ['ΔB p-p', 'G', (s) => s.delta_b_g, 1],
     ['Bpk', 'G', (s) => s.bpk_g, 1],
     ['Core loss density', 'mW/cm³', (s) => s.core_loss_mw_cm3, 1],

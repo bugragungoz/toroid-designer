@@ -193,6 +193,26 @@ fn envelope_tps_definition() {
 }
 
 #[test]
+fn k_limit_uses_mode_k_not_point_k() {
+    // TPS55289: the ripple limit is checked with dI_max / IL_max of the mode over the whole
+    // Vin-Vout range. The point K = dI / IL is information only and must not decide pass / fail.
+    let d = design(2, 26, None);
+    let c = Converter::default();
+    let grid = Grid::default();
+    let custom = OperatingPoint { vin: 16.0, vout: 30.0, iout: 2.0 };
+    let l = toroid_core::analysis::losses(&d, &c, &SolveOptions::default(), &grid, &custom);
+    let boost = l.envelope.boost.as_ref().unwrap();
+    let chk = l.checks.iter().find(|x| x.id == "k_boost").unwrap();
+    close("check value = mode K", chk.value, boost.k_mode);
+    close("mode K = dI_max / IL_max", boost.k_mode, boost.di_max.value / boost.il_max.value);
+    assert!(chk.pass, "mode K {} should pass limit {}", boost.k_mode, c.k_boost_max);
+    // At high Vin the point K is larger than the mode K, yet the check passes.
+    assert!(boost.k_point_max.value > boost.k_mode, "{:?} vs {}", boost.k_point_max, boost.k_mode);
+    let buck = l.checks.iter().find(|x| x.id == "k_buck").unwrap();
+    close("buck check value = mode K", buck.value, l.envelope.buck.as_ref().unwrap().k_mode);
+}
+
+#[test]
 fn api_roundtrip() {
     let d = design(2, 26, None);
     let req = serde_json::json!({

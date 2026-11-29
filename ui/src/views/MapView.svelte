@@ -7,8 +7,8 @@
   import NumField from '../components/NumField.svelte';
 
   const metrics: { id: keyof MapResult | 'k_ratio'; label: string; unit: string; digits: number }[] = [
-    { id: 'k', label: 'Point ripple ratio K = ΔI/IL', unit: '', digits: 3 },
-    { id: 'k_ratio', label: 'K / K limit of the mode', unit: '', digits: 2 },
+    { id: 'k', label: 'Point K = ΔI/IL (info)', unit: '', digits: 3 },
+    { id: 'k_ratio', label: 'Point K / K limit (info; the check uses mode K)', unit: '', digits: 2 },
     { id: 'di', label: 'Ripple ΔI', unit: 'A', digits: 3 },
     { id: 'ipk', label: 'Peak current Ipk', unit: 'A', digits: 2 },
     { id: 'il', label: 'Average inductor current IL', unit: 'A', digits: 2 },
