@@ -6,10 +6,11 @@
   import { fx, sig } from '../lib/format';
   import { notify } from '../lib/notify.svelte';
   import Chart from '../components/Chart.svelte';
+  import { FIT_H_MAX_OE } from '../lib/draw/waveform';
   import DataTable from '../components/DataTable.svelte';
 
   const checks = useCall<DataCheck[]>(() => (app.design ? { cmd: 'data_checks', args: { design: app.design } } : null));
-  const mu = useCall<MuCurve[]>(() => (app.design ? { cmd: 'mu_curves', args: { design: app.design, h_min: 1, h_max: 1000, n: 300 } } : null));
+  const mu = useCall<MuCurve[]>(() => (app.design ? { cmd: 'mu_curves', args: { design: app.design, h_min: 1, h_max: FIT_H_MAX_OE, n: 300 } } : null));
   const ec = useCall<EffectiveCore>(() => (app.design ? { cmd: 'effective_core', args: { design: app.design } } : null));
 
   const m = $derived(app.material);
@@ -18,7 +19,9 @@
   function muChart(p: Palette, t: boolean) {
     const cs = mu.data;
     if (!cs || !m) return null;
+    // Curves end where the catalog graphs end; the axis keeps the whole decade.
     const chk = m.dc_bias_check;
+    const cat = m.dc_bias_check_catalog;
     return lineOption(
       p,
       {
@@ -35,6 +38,7 @@
           ? [
               { x: chk.h_oe, y: chk.nominal_pct, label: `nominal ${chk.nominal_pct} %` },
               ...(chk.min_pct != null ? [{ x: chk.h_oe, y: chk.min_pct, label: `min ${chk.min_pct} %` }] : []),
+              ...(cat ? [{ x: cat.h_oe, y: cat.nominal_pct, label: `catalog ${cat.nominal_pct} %` }] : []),
             ]
           : [],
         legend: 'inside',
@@ -74,6 +78,9 @@
           {/each}
           <span>Core loss</span><b>{Object.entries(m.core_loss).filter(([k]) => k.length === 1).map(([k, v]) => `${k}=${v}`).join(', ')}<br /><small class="src">{m.core_loss.source}</small></b>
           <span>Temperature rise</span><b>ΔT = {m.thermal.factor}·(P/SA)^{m.thermal.exponent}<br /><small class="src">{m.thermal.source}</small></b>
+          {#if m.thermal.aging_c != null}
+            <span>Thermal aging</span><b>Evaluate from {m.thermal.aging_c} °C core temperature<br /><small class="src">{m.thermal.aging_source ?? ''}</small></b>
+          {/if}
         </div>
       </section>
     {/if}

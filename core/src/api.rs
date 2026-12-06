@@ -23,6 +23,24 @@ fn arg_or<T: DeserializeOwned>(args: &Value, key: &str, default: T) -> Result<T,
     }
 }
 
+/// Largest Vin x Vout grid one command accepts. The views send at most about 10k points
+/// (map at the highest resolution); a bigger grid only hangs the engine or runs it out of memory.
+const MAX_GRID_POINTS: usize = 100_000;
+
+/// A grid argument, refused when it is too large. A count of 0 still solves one point.
+fn grid_arg(args: &Value, key: &str, default: Grid) -> Result<Grid, String> {
+    let grid: Grid = arg_or(args, key, default)?;
+    check_grid(&grid)?;
+    Ok(grid)
+}
+
+fn check_grid(grid: &Grid) -> Result<(), String> {
+    if grid.n_vin.max(1).saturating_mul(grid.n_vout.max(1)) > MAX_GRID_POINTS {
+        return Err(format!("grid too large (at most {MAX_GRID_POINTS} points)"));
+    }
+    Ok(())
+}
+
 fn to<T: serde::Serialize>(v: T) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| e.to_string())
 }
@@ -46,7 +64,23 @@ pub fn handle_json(request: &str) -> String {
     }
 }
 
+/// Runs one command. A panic in the engine (a bug for some input) becomes the error of this
+/// request: the desktop shell runs commands as async tasks, and a panicking task never answers,
+/// so the views would keep showing the results of the previous input. The engine has no shared
+/// state, so nothing is left half-changed. (The WebAssembly build aborts on a panic instead; the
+/// JS caller gets the trap as an error.)
 pub fn dispatch(cmd: &str, args: &Value) -> Result<Value, String> {
+    std::panic::catch_unwind(|| run(cmd, args)).unwrap_or_else(|p| {
+        let msg = p
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| p.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "unknown panic".into());
+        Err(format!("engine error in '{cmd}': {msg}"))
+    })
+}
+
+fn run(cmd: &str, args: &Value) -> Result<Value, String> {
     match cmd {
         "builtin_library" => to(Library::builtin()),
         "default_converter" => to(Converter::default()),
@@ -62,6 +96,18 @@ pub fn dispatch(cmd: &str, args: &Value) -> Result<Value, String> {
             let d: Design = arg(args, "design")?;
             to(d.winding())
         }
+        "winding_layout" => {
+            let d: Design = arg(args, "design")?;
+            to(d.winding_layout())
+        }
+        "waveform" => {
+            let d: Design = arg(args, "design")?;
+            let conv: Converter = arg(args, "converter")?;
+            let op: OperatingPoint = arg(args, "op")?;
+            let opts: SolveOptions = arg_or(args, "opts", SolveOptions::default())?;
+            let periods: u32 = arg_or(args, "periods", 2)?;
+            to(crate::waveform::waveform(&d, &conv, &op, &opts, periods))
+        }
         "solve" => {
             let d: Design = arg(args, "design")?;
             let conv: Converter = arg(args, "converter")?;
@@ -73,14 +119,14 @@ pub fn dispatch(cmd: &str, args: &Value) -> Result<Value, String> {
             let d: Design = arg(args, "design")?;
             let conv: Converter = arg(args, "converter")?;
             let opts: SolveOptions = arg_or(args, "opts", SolveOptions::default())?;
-            let grid: Grid = arg_or(args, "grid", Grid::default())?;
+            let grid = grid_arg(args, "grid", Grid::default())?;
             to(analysis::envelope(&d, &conv, &opts, &grid))
         }
         "map" => {
             let d: Design = arg(args, "design")?;
             let conv: Converter = arg(args, "converter")?;
             let opts: SolveOptions = arg_or(args, "opts", SolveOptions::default())?;
-            let grid: Grid = arg_or(args, "grid", Grid::default())?;
+            let grid = grid_arg(args, "grid", Grid::default())?;
             let iout: f64 = arg_or(args, "iout", conv.iout_max)?;
             to(analysis::map(&d, &conv, &opts, &grid, iout))
         }
@@ -88,7 +134,7 @@ pub fn dispatch(cmd: &str, args: &Value) -> Result<Value, String> {
             let d: Design = arg(args, "design")?;
             let conv: Converter = arg(args, "converter")?;
             let opts: SolveOptions = arg_or(args, "opts", SolveOptions::default())?;
-            let grid: Grid = arg_or(args, "grid", Grid { n_vin: 18, n_vout: 30 })?;
+            let grid = grid_arg(args, "grid", Grid { n_vin: 18, n_vout: 30 })?;
             let n_min: u32 = arg(args, "n_min")?;
             let n_max: u32 = arg(args, "n_max")?;
             if n_max.saturating_sub(n_min) > 2000 {
@@ -113,7 +159,7 @@ pub fn dispatch(cmd: &str, args: &Value) -> Result<Value, String> {
             let d: Design = arg(args, "design")?;
             let conv: Converter = arg(args, "converter")?;
             let opts: SolveOptions = arg_or(args, "opts", SolveOptions::default())?;
-            let grid: Grid = arg_or(args, "grid", Grid::default())?;
+            let grid = grid_arg(args, "grid", Grid::default())?;
             let op: OperatingPoint = arg(args, "op")?;
             to(analysis::losses(&d, &conv, &opts, &grid, &op))
         }
@@ -128,9 +174,10 @@ pub fn dispatch(cmd: &str, args: &Value) -> Result<Value, String> {
             let cores: Vec<crate::model::CoreShape> = arg(args, "cores")?;
             let mats: Vec<crate::model::Material> = arg(args, "materials")?;
             let spec: crate::finder::FinderSpec = arg(args, "spec")?;
-            if cores.len() * spec.stacks.len() > 4000 || spec.n_max > 1000 {
+            if cores.len().saturating_mul(spec.stacks.len()) > 4000 || spec.n_max > 1000 {
                 return Err("search too large".into());
             }
+            check_grid(&spec.grid)?;
             to(crate::finder::find_cores(&d, &cores, &mats, &conv, &opts, &spec))
         }
         "current_at_mu" => {

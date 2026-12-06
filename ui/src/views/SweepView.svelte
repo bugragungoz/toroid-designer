@@ -2,7 +2,7 @@
   import { app, useCall } from '../lib/state.svelte';
   import type { SweepRow } from '../lib/types';
   import { lineOption, type Palette } from '../lib/chart';
-  import { fx, within } from '../lib/format';
+  import { fx, milli, plotted, runs, within } from '../lib/format';
   import Chart from '../components/Chart.svelte';
   import DataTable from '../components/DataTable.svelte';
   import NumField from '../components/NumField.svelte';
@@ -21,6 +21,13 @@
     60,
   );
   const rows = $derived(q.data ?? []);
+  /** Turns with operating points (a mode K) whose worst-case loss or rise has no finite value
+   *  (infinite, sent as null): the chart leaves a gap there. */
+  const unsettled = $derived(
+    rows
+      .filter((r) => (Number.isFinite(r.k_buck) || Number.isFinite(r.k_boost)) && !(Number.isFinite(r.p_total_max_mw) && Number.isFinite(r.dt_max_c)))
+      .map((r) => r.turns),
+  );
   const nOk = $derived(
     rows.find((r) => within(r.k_buck, app.conv.k_buck_max) && within(r.k_boost, app.conv.k_boost_max))?.turns ?? null,
   );
@@ -89,8 +96,8 @@
         yMin: 0,
         y2Min: 0,
         series: [
-          { name: 'P total max', data: rows.map((r) => [r.turns, r.p_total_max_mw / 1000]), style: 0 },
-          { name: 'ΔT max', data: rows.map((r) => [r.turns, r.dt_max_c]), style: 1, yAxis: 1 },
+          { name: 'P total max', data: rows.map((r) => [r.turns, plotted(r.p_total_max_mw, 1e-3)]), style: 0 },
+          { name: 'ΔT max', data: rows.map((r) => [r.turns, plotted(r.dt_max_c)]), style: 1, yAxis: 1 },
         ],
         vlines: [{ value: app.turns, label: `N = ${app.turns}`, kind: 'mark' }],
         legend: 'inside',
@@ -99,9 +106,14 @@
     );
   }
 
-  const header = ['N', 'L0 µH', 'K buck', 'K boost', 'K boost @ref', 'Ipk max A', 'Leff@Ipk µH', 'H max Oe', '%µ min', 'P max mW', 'ΔT max °C', 'passes', 'Rdc mΩ'];
+  // Rdc of the winding at its reference temperature: the fixed copper temperature, or 20 °C when
+  // the copper follows the rise (the losses use Rdc at the operating temperature).
+  const header = $derived([
+    'N', 'L0 µH', 'K buck', 'K boost', 'K boost @ref', 'Ipk max A', 'Leff@Ipk µH', 'H max Oe', '%µ min', 'P max mW', 'ΔT max °C', 'passes',
+    `Rdc @${app.cuTempAuto ? 20 : app.cuTemp} °C mΩ`,
+  ]);
   const csvRows = $derived(
-    rows.map((r) => [r.turns, r.l0_uh, r.k_buck, r.k_boost, r.k_boost_ref, r.ipk_max, r.l_at_ipk_max_uh, r.h_max, r.mu_min_pct, r.p_total_max_mw, r.dt_max_c, r.passes, r.rdc_ohm * 1e3]),
+    rows.map((r) => [r.turns, r.l0_uh, r.k_buck, r.k_boost, r.k_boost_ref, r.ipk_max, r.l_at_ipk_max_uh, r.h_max, r.mu_min_pct, r.p_total_max_mw, r.dt_max_c, r.passes, milli(r.rdc_ohm)]),
   );
   const shown = $derived(
     rows.map((r) => [
@@ -109,7 +121,7 @@
       { text: fx(r.k_buck, 3), cls: within(r.k_buck, app.conv.k_buck_max) ? 'pass' : 'fail' },
       { text: fx(r.k_boost, 3), cls: within(r.k_boost, app.conv.k_boost_max) ? 'pass' : 'fail' },
       fx(r.k_boost_ref, 3), fx(r.ipk_max, 3), fx(r.l_at_ipk_max_uh, 2), fx(r.h_max, 1), fx(r.mu_min_pct, 1),
-      fx(r.p_total_max_mw, 0), fx(r.dt_max_c, 1), r.passes, fx(r.rdc_ohm * 1e3, 1),
+      fx(r.p_total_max_mw, 0), fx(r.dt_max_c, 1), r.passes, fx(milli(r.rdc_ohm), 1),
     ]),
   );
 </script>
@@ -131,6 +143,7 @@
   <Chart title="L and Ipk vs N" build={lChart} height={400}
     csv={() => ({ header: ['N', 'L0_uH', 'Leff_at_Ipk_uH', 'Ipk_max_A'], rows: rows.map((r) => [r.turns, r.l0_uh, r.l_at_ipk_max_uh, r.ipk_max]) })} />
   <Chart title="Loss and temperature rise vs N" build={pChart} height={360}
+    note={unsettled.length ? `No value for N ${runs(unsettled)}: a point of the range has no steady state in the model (infinite loss and rise).` : ''}
     csv={() => ({ header: ['N', 'P_total_max_mW', 'dT_max_C'], rows: rows.map((r) => [r.turns, r.p_total_max_mw, r.dt_max_c]) })} />
   <DataTable title="Turns sweep" {header} rows={shown} {csvRows} compact highlight={rows.findIndex((r) => r.turns === app.turns)} />
 </div>

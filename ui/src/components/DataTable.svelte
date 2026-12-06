@@ -10,6 +10,7 @@
     header,
     rows,
     csvRows,
+    csvHeader,
     compact = false,
     highlight = -1,
   }: {
@@ -18,6 +19,8 @@
     rows: Cell[][];
     /** Raw values for CSV (defaults to the displayed text). */
     csvRows?: unknown[][];
+    /** CSV column names when the raw rows have other columns than the table. */
+    csvHeader?: string[];
     compact?: boolean;
     highlight?: number;
   } = $props();
@@ -34,7 +37,7 @@
   async function exportCsv() {
     const data =
       csvRows ?? rows.map((r) => r.map((c) => (c && typeof c === 'object' ? (c.raw ?? c.text) : c)));
-    const path = await exportFile(title, 'csv', toCsv(header, data));
+    const path = await exportFile(title, 'csv', toCsv(csvHeader ?? header, data));
     if (path) notify(`Saved ${path}`);
   }
   void csvCell;

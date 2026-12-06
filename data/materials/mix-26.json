@@ -1,6 +1,6 @@
 {
   "id": "26",
-  "name": "Mix -26 (75u)",
+  "name": "Mix -26 (75µ)",
   "vendor": "Micrometals",
   "mu_i": 75,
   "color_code": "Yellow/White",
@@ -20,7 +20,7 @@
     },
     {
       "id": "datasheet",
-      "label": "T90-26 datasheet fit: 1/(a+bH^c)+d",
+      "label": "Mix -26 fit from the T90-26 datasheet: 1/(a+bH^c)+d",
       "model": "inverse_power",
       "a": 0.01,
       "b": 9.7e-06,
@@ -41,7 +41,7 @@
     "b": 110000000.0,
     "c": 1900000.0,
     "d": 1.9e-13,
-    "source": "Catalog printed p.28 (PDF p.30) and T90-26 datasheet; B = peak AC flux density [G], f [Hz], result [mW/cm^3]"
+    "source": "Micrometals T-series catalog, printed p.28 (PDF p.30), and the T90-26 datasheet; B = peak AC flux density [G], f [Hz], result [mW/cm^3]"
   },
   "core_loss_check": {
     "bpk_g": 140,
@@ -53,7 +53,9 @@
   "thermal": {
     "factor": 1.0,
     "exponent": 0.833,
-    "source": "Catalog printed p.37 (PDF p.39): temp-rise factor 1.000 C/(mW/cm^2), exponent 0.833; consistent with winding tables p.64-65 (PDF p.66-67)"
+    "source": "Micrometals T-series catalog, printed p.37 (PDF p.39): temp-rise factor 1.000 C/(mW/cm^2), exponent 0.833; consistent with the winding tables, printed p.64-65 (PDF p.66-67)",
+    "aging_c": 75,
+    "aging_source": "Micrometals T-series catalog, 'Temperature effects', printed p.3 (PDF p.5)"
   },
   "core_loss_checks": [
     {

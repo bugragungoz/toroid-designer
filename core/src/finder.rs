@@ -2,10 +2,10 @@
 //! with losses and acceptance evaluated at that turn count.
 
 use crate::analysis::{envelope, Envelope, Grid, ModeEnvelope, CHECK_REL_TOL};
-use crate::converter::{Converter, Topology};
+use crate::converter::Converter;
 use crate::design::Design;
 use crate::model::{CoreShape, Material};
-use crate::solve::{solve, SolveOptions};
+use crate::solve::SolveOptions;
 use serde::{Deserialize, Serialize};
 
 /// Search settings for [`find_cores`].
@@ -129,9 +129,8 @@ pub fn find_cores(
             let ipk_max = fmax(&|e| e.ipk_max.value);
             let w = d.winding();
             let ec = d.effective_core();
-            let r = conv.reference_points();
-            let jp = if conv.topology == Topology::Buck { r.buck_ripple } else { r.boost_current };
-            let j = solve(&d, conv, &jp, opts).j_a_mm2;
+            // Same worst case as the J check of `losses`.
+            let j = fmax(&|e| e.j_max.value);
             let full = w.table_full_winding;
             let mu_min = fmin(&|e| e.mu_min.value);
             let dt = fmax(&|e| e.dt_max.value);

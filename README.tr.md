@@ -12,7 +12,7 @@
 
 <p align="center"><a href="https://github.com/bugragungoz/toroid-designer/releases/latest"><b>Windows kurulum dosyasını indir</b></a></p>
 
-![Toroid Designer: aynı devrede 2xT90 nüvede yedi Micrometals malzemesi](docs/screenshot-compare.png)
+![Toroid Designer: ölçekli nüve çizimi, dönüştürücü şeması ve tasarım kontrolleriyle genel bakış sayfası](docs/screenshot-overview.png)
 
 Toroid Designer, 4 anahtarlı buck-boost (FSBB), buck ya da boost dönüştürücüdeki demir tozu
 toroid bobini boyutlandırmak için bir Windows masaüstü uygulamasıdır (Rust hesap motoru, Tauri,
@@ -39,6 +39,20 @@ sonuçları doğrudan rapora girebilecek grafiklere döker.
 
 ## Neler yapar
 
+- **Genel bakış:** açılış sayfası "bu bobin uygun mu, neye benziyor" sorusunu yanıtlar: geçti /
+  kaldı sonucu, sınırlarına göre ana değerler, seçilen nüvenin sarımıyla ölçekli çizimi (her geçiş
+  katman katman yerleştirilmiş, katalog renk kodu, kalan delik, ölçüler), seçilen çalışma
+  noktasındaki anahtar durumlarıyla güç katı şeması, iL / vL dalga şekli, DC öngerilim eğrisi
+  üzerindeki çalışma aralığı ve her kontrol için kullanım çubuğu.
+- **Projeler:** ad ve notlarla `.toroid` proje dosyaları; kaydet / farklı kaydet / aç, son
+  dosyalar, kaydedilmemiş değişiklik işareti, geri al ve yinele. Proje dosyasına çift tıklamak
+  dosyayı açar, uygulama zaten açıksa aynı pencerede.
+- **Tasarım raporu:** tek parça HTML dosyası (Ctrl+E), A4 olarak PDF'e yazdırılmaya hazır: sonuç,
+  tasarım verileri, çizimler, şemalar, çalışma noktaları, grafikler, notlar, yöntem sınırları ve
+  kaynaklar.
+- **Kütüphane:** tüm parça ve malzemeleri süz ve sırala, herhangi bir parçayı mevcut sarımla
+  önizle, yükle ya da karşılaştırmaya ekle. Kenar çubuğunda nüve arama, AWG ve metrik tel
+  ön ayarları, girdi kontrolleri.
 - **Çalışma noktası:** L0'dan K'ya her adım, iterasyon kaydı ve el hesabı yolu; buck en kötü
   dalgalanma noktası, boost en yüksek akım noktası ve seçilen bir nokta yan yana.
 - **Topoloji:** FSBB (Vin ≥ Vout ise buck, değilse boost), yalnız buck ya da yalnız boost. Tüm
@@ -52,13 +66,22 @@ sonuçları doğrudan rapora girebilecek grafiklere döker.
   kayıp, ΔT, akım yoğunluğu ve sarımın sığması. Bir tıkla sonuç çalışma tasarımına yüklenir.
 - **N taraması, Vin-Vout haritası** (K, ΔI, Ipk, H, %µ, Leff, Bpk, kayıplar, ΔT) ve geçti / kaldı
   tablolu **kayıp** sayfası.
+- **Sıcaklıklar:** ortam sıcaklığı girdisi; Rdc her çalışma noktasında ortam + sıcaklık artışında
+  çözülür (ya da sabit bir bakır sıcaklığında). Nüve sıcaklığı kataloğun 75 °C ısıl yaşlanma
+  eşiğiyle, nüve kaybı da bakır kaybıyla (nüvenin bu eşiğe ulaştığı noktalarda, yoksa en sıcak
+  noktada) karşılaştırılır; ikisi de notlu bilgi satırı olarak gösterilir.
 - **Veri** sayfası: her katsayı kaynak sayfasıyla, model-datasheet karşılaştırmaları.
 - **Dışa aktarma:** Ayarlar'da seçilen klasöre tek tıkla, şablondan dosya adıyla
   (`{design}_{chart}_{date}` → `2xT90-26_N26_l-i-curves_2026-11-29.svg`) ya da kaydetme
   penceresiyle. Grafikler SVG ya da PNG (4x'e kadar), tablolar CSV. Dışa aktarılan grafikler beyaz
   rapor stilinde ya da herhangi bir uygulama temasında olabilir.
-- **Temalar:** Bugra koyu (varsayılan), Bugra açık ve Monochrome.
+- **Temalar:** Bugra koyu (varsayılan), Bugra açık ve Monochrome. Dosya ve Yardım menüleri,
+  klavye kısayolları (F1) ve elle güncelleme denetimi.
 - Kendi malzeme ve nüveleriniz yeniden derlemeden JSON dosyası olarak eklenir.
+
+| Devre ve dalga şekilleri | Karşılaştırma |
+|---|---|
+| ![Genel bakış: anahtarlama modunun şeması, bobin akımı ve gerilimi, DC öngerilim aralığı](docs/screenshot-circuit.png) | ![Karşılaştırma: aynı devrede 2xT90 nüvede yedi Micrometals malzemesi](docs/screenshot-compare.png) |
 
 | Çalışma noktası | Nüve bulucu |
 |---|---|

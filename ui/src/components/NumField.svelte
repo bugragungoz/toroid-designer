@@ -45,6 +45,7 @@
       <input
         type="text"
         inputmode="decimal"
+        aria-label={unit ? `${label} (${unit})` : label}
         bind:value={text}
         {disabled}
         onfocus={() => (editing = true)}
@@ -66,6 +67,7 @@
     <input
       class="range"
       type="range"
+      aria-label={`${label} slider`}
       {min}
       {max}
       {step}

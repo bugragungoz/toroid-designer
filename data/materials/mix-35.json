@@ -1,6 +1,6 @@
 {
   "id": "35",
-  "name": "Mix -35 (33u)",
+  "name": "Mix -35 (33\u00b5)",
   "vendor": "Micrometals",
   "mu_i": 33,
   "color_code": "Yellow/Gray",
@@ -52,6 +52,8 @@
   "thermal": {
     "factor": 1.0,
     "exponent": 0.833,
-    "source": "Micrometals T-series catalog, printed p.37 (PDF p.39): temp-rise factor 1.000 C/(mW/cm^2), exponent 0.833"
+    "source": "Micrometals T-series catalog, printed p.37 (PDF p.39): temp-rise factor 1.000 C/(mW/cm^2), exponent 0.833",
+    "aging_c": 75,
+    "aging_source": "Micrometals T-series catalog, 'Temperature effects', printed p.3 (PDF p.5)"
   }
 }

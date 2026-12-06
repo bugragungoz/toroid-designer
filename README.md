@@ -12,7 +12,7 @@
 
 <p align="center"><a href="https://github.com/bugragungoz/toroid-designer/releases/latest"><b>Download the Windows installer</b></a></p>
 
-![Toroid Designer: the same circuit with seven Micrometals materials on 2xT90 cores](docs/screenshot-compare.png)
+![Toroid Designer: the overview page with the to-scale core drawing, the converter schematic and the design checks](docs/screenshot-overview.png)
 
 Toroid Designer is a Windows desktop app (Rust engine, Tauri, Svelte) for sizing iron-powder
 toroid inductors in a 4-switch buck-boost (FSBB), buck or boost converter. You enter the
@@ -40,6 +40,19 @@ that go straight into a report.
 
 ## Features
 
+- **Overview:** the start page answers "is this inductor OK and what does it look like": the
+  pass / fail verdict, key figures against their limits, a to-scale drawing of the selected core
+  with its winding (every pass placed layer by layer, catalog colour code, clear hole, dimensions),
+  the power-stage schematic with the switch states of the chosen operating point, the iL / vL
+  waveform, the operating excursion on the DC-bias curve and a utilisation bar for every check.
+- **Projects:** `.toroid` project files with a name and notes, save / save as / open, recent
+  files, an unsaved-changes marker, undo and redo. Double-clicking a project file opens it, also
+  in an already running window.
+- **Design report:** one self-contained HTML file (Ctrl+E), ready to print to PDF on A4: verdict,
+  design data, drawings, schematics, operating points, charts, notes, method limits and sources.
+- **Library:** filter and sort all parts and materials, preview any part with the current winding,
+  load it or add it to the comparison. Core search, AWG and metric wire presets and input checks
+  in the sidebar.
 - **Operating point:** every step from L0 to K, the full iteration log and the hand-calculation
   path, side by side for the buck worst-ripple point, the boost maximum-current point and a point
   you choose.
@@ -53,13 +66,22 @@ that go straight into a report.
   limits, then losses, ΔT, current density and winding fit. One click loads a result.
 - **N sweep, Vin-Vout map** (K, ΔI, Ipk, H, %µ, Leff, Bpk, losses, ΔT) and a **loss** page with a
   pass / fail table.
+- **Temperatures:** an ambient input; Rdc at ambient + temperature rise, solved at every operating
+  point (or at a fixed copper temperature); the core temperature against the catalog's 75 °C
+  thermal-aging threshold, and core loss against copper loss where the core reaches it (else at
+  the hottest point), shown as information with a note.
 - **Data** page: every coefficient with its source page, and the model-vs-datasheet checks.
 - **Export** in one click to a folder chosen in Settings, with file names from a template
   (`{design}_{chart}_{date}` gives `2xT90-26_N26_l-i-curves_2026-11-29.svg`), or through a save
   dialog. Charts as SVG or PNG (up to 4x), tables as CSV. Exported charts can use a white
   report style or any app theme.
-- **Themes:** Bugra dark (default), Bugra light and Monochrome.
+- **Themes:** Bugra dark (default), Bugra light and Monochrome. File and Help menus, keyboard
+  shortcuts (F1) and a manual update check.
 - Add your own materials and cores as JSON files without rebuilding.
+
+| Circuit and waveforms | Compare |
+|---|---|
+| ![Overview: schematic of the switching mode, inductor current and voltage, DC-bias excursion](docs/screenshot-circuit.png) | ![Compare: the same circuit with seven Micrometals materials on 2xT90 cores](docs/screenshot-compare.png) |
 
 | Operating point | Core finder |
 |---|---|
@@ -86,8 +108,9 @@ may ask once: *More info* -> *Run anyway*.
 | Ripple ratio | point K = ΔI / IL; mode K = ΔI_max / IL_max over the mode (TPS55289) |
 | Flux swing | ΔB [G] = V·ton·10⁸ / (N·Ae [cm²]), Bpk = ΔB/2 |
 | Core loss | P [mW/cm³] = f / (a/B³ + b/B^2.3 + c/B^1.65) + d·B²·f² |
-| Copper | Rdc = ρ(T)·N·MLT / A_cu, Irms² = IL² + ΔI²/12 |
-| Temperature rise | ΔT [°C] = (P [mW] / SA [cm²])^0.833 |
+| Copper | Rdc = ρ(T)·N·MLT / A_cu, ρ(T) = 1.7241·10⁻⁸ Ω·m·(1 + 0.00393·(T − 20 °C)), Irms² = IL² + ΔI²/12 |
+| Copper temperature | T = Ta + ΔT(T), solved per point from the ambient Ta (default), or a fixed T |
+| Temperature rise | ΔT [°C] = (P [mW] / SA [cm²])^0.833, core temperature = Ta + ΔT |
 
 Stacking n identical cores multiplies AL, Ae, Ve and HT by n; le, OD and ID stay;
 MLT = MLT₁ + 2·HT₁·(n − 1), SA = SA₁ + π·(OD + ID)·HT₁·(n − 1). A measured AL (for example
@@ -99,12 +122,18 @@ catalog cross-checks for all materials and the reproduction of the design report
 ## Limits
 
 - This is not a time-domain simulation. Datasheet models are evaluated at operating points.
-- The %µ curve is a nominal fit without production spread (catalog: typical +20 % / −10 %).
+- The %µ curve is a nominal fit without production spread (catalog printed p.4: +20 % / −10 %).
   The %µ multiplier gives a simple worst case.
+- AL has a production tolerance of ±10 % (mix -2: ±5 %, catalog printed p.4). The AL tolerance
+  input moves AL to a corner of it; the checks use nominal AL unless it is set.
+- The catalog DC-bias fit holds on the range of the catalog graphs, 1 to 350 Oe (printed
+  p.26-28); the curves are drawn up to there, and further only when an excursion goes beyond it,
+  where they are extrapolated (the report notes it).
 - The core-loss formula is given for sine excitation; with the triangular flux of a converter it
   is an approximation (about 15 % tolerance).
-- Not modelled: permeability against temperature and AC flux, AC resistance of the winding (the
-  skin depth is shown), DCM. Vin = Vout has zero ripple in this model.
+- Not modelled: permeability against temperature and AC flux, thermal aging (shown as information
+  from the catalog's 75 °C), AC resistance of the winding (the skin depth is shown), DCM. Vin = Vout
+  has zero ripple in this model.
 
 ## Adding materials and cores
 
@@ -126,7 +155,9 @@ application report SLVA535B; the T90-26 results were checked against my own hand
 
 Fonts: [Geist](https://github.com/vercel/geist-font) and
 [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), both under the SIL Open Font License
-1.1. Charts: [Apache ECharts](https://echarts.apache.org) (Apache License 2.0).
+1.1. Charts: [Apache ECharts](https://echarts.apache.org) (Apache License 2.0) with
+[ZRender](https://github.com/ecomfe/zrender) (BSD 3-Clause License). App framework:
+[Tauri](https://tauri.app) (MIT or Apache 2.0) and [Svelte](https://svelte.dev) (MIT).
 
 ## License and legal notice
 

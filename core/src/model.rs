@@ -119,11 +119,17 @@ pub struct ThermalModel {
     pub exponent: f64,
     #[serde(default)]
     pub source: String,
+    /// Core temperature from which the data asks for an evaluation of thermal aging [C]
+    /// (iron powder with an organic binder: 75 C, Micrometals catalog printed p.3).
+    #[serde(default)]
+    pub aging_c: Option<f64>,
+    #[serde(default)]
+    pub aging_source: String,
 }
 
 impl Default for ThermalModel {
     fn default() -> Self {
-        Self { factor: 1.0, exponent: 0.833, source: String::new() }
+        Self { factor: 1.0, exponent: 0.833, source: String::new(), aging_c: None, aging_source: String::new() }
     }
 }
 
@@ -150,8 +156,13 @@ pub struct Material {
     #[serde(default)]
     pub al_tolerance_pct: f64,
     pub dc_bias: Vec<DcBiasFit>,
+    /// %mu check point of the material's data (for mix -26 the T90-26 datasheet).
     #[serde(default)]
     pub dc_bias_check: Option<DcBiasCheck>,
+    /// %mu check point of the catalog when `dc_bias_check` comes from another document; the
+    /// catalog fit is checked against this one.
+    #[serde(default)]
+    pub dc_bias_check_catalog: Option<DcBiasCheck>,
     pub core_loss: CoreLossModel,
     #[serde(default)]
     pub core_loss_check: Option<CoreLossCheck>,

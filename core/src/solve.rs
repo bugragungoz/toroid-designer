@@ -1,7 +1,7 @@
 //! Operating-point solver: fixed-point iteration of dI(L) -> Ipk -> H -> %mu -> Leff.
 
 use crate::converter::{Converter, Electrical, Mode, OperatingPoint};
-use crate::design::{skin_depth_mm, Design};
+use crate::design::{skin_depth_mm, Design, Winding};
 use crate::model::h_oe;
 use serde::{Deserialize, Serialize};
 
@@ -88,10 +88,15 @@ pub struct Solution {
     pub bpk_g: f64,
     pub core_loss_mw_cm3: f64,
     pub p_core_mw: f64,
+    /// Copper temperature of this point [C]: fixed, or ambient + rise (see `Design::cu_temp_auto`).
+    pub cu_temp_c: f64,
+    /// DC resistance at `cu_temp_c` [ohm].
     pub rdc_ohm: f64,
     pub p_cu_mw: f64,
     pub p_total_mw: f64,
     pub dt_c: f64,
+    /// Core temperature: ambient + temperature rise [C].
+    pub t_core_c: f64,
     pub j_a_mm2: f64,
     pub energy_uj: f64,
     /// Values at the OCP threshold.
@@ -173,9 +178,8 @@ pub fn solve(d: &Design, conv: &Converter, op: &OperatingPoint, opts: &SolveOpti
     let pv = d.material.core_loss.density_mw_cm3(bpk, conv.fsw_hz);
     let p_core = pv * ec.ve_cm3;
     let w = d.winding();
-    let p_cu = irms * irms * w.rdc_ohm * 1e3;
+    let (cu_temp, rdc, p_cu, dt) = copper_and_rise(d, &w, conv.t_amb_c, irms, p_core, ec.sa_cm2);
     let p_total = p_core + p_cu;
-    let dt = d.material.thermal.rise_c(p_total, ec.sa_cm2);
     let h_ocp = h_oe(n, conv.ocp_a, ec.le_cm);
     let mu_ocp = d.mu_pct_at_h(h_ocp);
 
@@ -206,15 +210,56 @@ pub fn solve(d: &Design, conv: &Converter, op: &OperatingPoint, opts: &SolveOpti
         bpk_g: bpk,
         core_loss_mw_cm3: pv,
         p_core_mw: p_core,
-        rdc_ohm: w.rdc_ohm,
+        cu_temp_c: cu_temp,
+        rdc_ohm: rdc,
         p_cu_mw: p_cu,
         p_total_mw: p_total,
         dt_c: dt,
+        t_core_c: conv.t_amb_c + dt,
         j_a_mm2: if w.area_mm2 > 0.0 { irms / w.area_mm2 } else { f64::INFINITY },
         energy_uj: 0.5 * l_f * ipk_f * ipk_f,
         h_ocp_oe: h_ocp,
         mu_ocp_pct: mu_ocp,
         l_ocp_uh: l0 * mu_ocp / 100.0,
-        skin_depth_mm: skin_depth_mm(conv.fsw_hz, d.cu_temp_c),
+        skin_depth_mm: skin_depth_mm(conv.fsw_hz, cu_temp),
     }
+}
+
+/// Copper temperature [C], Rdc at it [ohm], copper loss [mW] and temperature rise [C] of a point.
+///
+/// With the copper at the operating temperature, Rdc depends on the rise and the rise on the
+/// copper loss: a fixed-point iteration T = ambient + rise(T) from the copper at ambient. The
+/// rise grows with T, but slower than T for a rise exponent below 1 (catalog: 0.833), so the
+/// iteration climbs to the fixed point; near it each step shrinks the change by about
+/// exponent * (P_cu / P) * rise / (234.5 C + T), a factor near 0.1 for usual designs. It stops when
+/// the temperature changes less than 0.001 C. A point whose rise is not finite (no copper area, a
+/// current that did not converge, or a runaway with a rise exponent above 1 that overflows) or that
+/// has not settled after 100 steps (only for a rise of the order of 1e5 C or more) has no steady
+/// state in the model: it gets an infinite temperature, Rdc, copper loss and rise, so the rise check
+/// fails instead of reporting an unsettled number.
+fn copper_and_rise(d: &Design, w: &Winding, t_amb: f64, irms: f64, p_core: f64, sa_cm2: f64) -> (f64, f64, f64, f64) {
+    let at = |t: f64| {
+        let rdc = w.rdc_at(t);
+        let p_cu = irms * irms * rdc * 1e3;
+        (t, rdc, p_cu, d.material.thermal.rise_c(p_core + p_cu, sa_cm2))
+    };
+    if !d.cu_temp_auto {
+        return at(d.cu_temp_c);
+    }
+    let mut r = at(t_amb);
+    for step in 0..=100 {
+        let next = t_amb + r.3;
+        if !next.is_finite() {
+            break;
+        }
+        if (next - r.0).abs() < 1e-3 {
+            return r;
+        }
+        if step == 100 {
+            break;
+        }
+        r = at(next);
+    }
+    let inf = f64::INFINITY;
+    (inf, inf, inf, inf)
 }

@@ -99,8 +99,9 @@ All values in the requirement table are reproduced within 0.5 % (`cargo test`):
    below the datasheet nominal of 55.2 %. At the report's operating points the gap is smaller
    but not zero (for example at 19.02 Oe: 82.5 % vs 86.7 %). The tool keeps the catalog fit
    as the default so results match the report, and offers the datasheet fit as an option.
-   For a worst-case check, the %µ multiplier 47.4/55.2 = 0.859 scales the curve to the
-   datasheet minimum at 50 Oe.
+   For a worst-case check, the %µ multiplier scales the curve to the datasheet minimum of
+   47.4 % at 50 Oe: 47.4/55.2 = 0.859 on the datasheet fit, 47.4/50.84 = 0.932 on the catalog
+   fit.
 2. **MLT and surface area.** The T90-26 datasheet (3.70 cm, 21.0 cm²) and the catalog
    winding tables (3.64 cm, 22.4 cm²) differ by 1.6 % and 6.7 %. The datasheet values are used.
    Both can be overridden per design in the JSON or by measurement.
@@ -122,3 +123,43 @@ All values in the requirement table are reproduced within 0.5 % (`cargo test`):
    L ≥ Vin²·(Vout − Vin) / (fsw·K·Iout·Vout²) uses Iout·Vout/Vin, the input current of a
    lossless converter. With η = 0.9 the real inductor current is 6.67 A; the tool always uses
    Pout / (η·Vin).
+7. **Winding layout (core drawing).** The drawing places every pass (turns × strands) on the
+   inner circumference, layer by layer: layer k holds floor(2π·r_k / o) conductors with
+   r_k = (ID_min,coated − o)/2 − (k − 1)·o, where o is the overall wire diameter, while
+   r_k ≥ o/2 (closer to the centre, conductors on opposite sides of the hole would overlap), so
+   layer 1 is the single-layer capacity above, and a hole narrower than 2·o holds no layer and
+   has a single-layer capacity of 0. 2xT90-26, 26 turns of 2 × 0.8 mm (o = 0.86 mm, coated
+   ID 13.46 mm): layer 1 holds 46 of 46 passes, layer 2 holds 6 of 39, and a 10.02 mm hole is
+   left. This is ideal geometry for the picture; the acceptance check stays the catalog
+   full-winding count.
+8. **Waveforms.** The overview and the report draw the ideal CCM waveform of an operating
+   point from its converged solution: a triangle between Ivalley and Ipk with the on-time D·T,
+   and the inductor voltage Vin − Vout / −Vout (buck) or Vin / Vin − Vout (boost). The current
+   uses one inductance (L at Ipk), so ripple and peak are exactly the operating-point results.
+   The change of %µ over the ripple is shown separately on the DC-bias curve (valley, average
+   and peak current). Switch states follow TPS55289 section 7.3.11: in buck or boost mode one
+   high-side MOSFET stays on.
+9. **Copper and core temperature.** By default the copper runs at ambient + rise:
+   T = Ta + ΔT(P_core + Irms²·Rdc(T)), solved by fixed-point iteration from Ta. The rise grows
+   slower than T (exponent 0.833 below 1), so the iteration climbs to the fixed point.
+   T106-26, 40 turns of 2 × 0.8 mm, boost 10→30 V at 2 A: with the copper fixed at 20 °C,
+   Rdc 30.80 mΩ and ΔT 30.40 °C (the 0.1.x result); at Ta 25 °C the copper settles at
+   58.18 °C, Rdc 35.42 mΩ and ΔT 33.18 °C; at Ta 45 °C ΔT is 34.73 °C. An independent Python
+   implementation gives the same values, and `cargo test` checks them. Ambient 25 °C, ΔT 40 °C
+   and %µ 40 % are the defaults of the Micrometals design software (CAT printed p.37). The
+   catalog asks for a thermal-aging evaluation of designs at or above 75 °C and advises against
+   designs whose core loss exceeds the copper loss, as aging raises the eddy-current loss (CAT
+   printed p.3). Both are shown as information: the core temperature at the point with the
+   highest rise, the loss ratio as the highest over the points whose core reaches 75 °C, else at
+   the hottest point. Same design: Ta 25 °C, no point reaches 75 °C, ratio 0.309 at the hottest
+   point (10→30 V, 58.2 °C); Ta 45 °C, highest ratio 0.428 at 11.4→30 V (core 75.1 °C). With
+   2 × T90-26, N 26 at Ta 50 °C the hottest point (10→30 V, 85.1 °C) has 0.623 but a point at 75 °C or
+   more has 2.21 (16.8→30 V, 75.8 °C), which gets the note. A point whose rise has no finite
+   value (no copper area, no peak-current solution, a runaway with a rise exponent above 1) or
+   whose iteration has not settled after 100 steps (rise of the order of 1e5 °C or more: with
+   2 × T90-26, N 26 at 10→30 V and 2 A, 2 × 0.095 mm wire with a 0.02 mm build settles at
+   88 725 °C, 0.090 mm does not) gets an infinite copper temperature and rise and fails the
+   rise check.
+10. **AL tolerance.** CAT gives the AL tolerance per material (printed p.4): ±10 %, mix -2 ±5 %.
+    Parts of the catalog family, and user parts without their own value, take it from their
+    material.

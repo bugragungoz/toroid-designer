@@ -60,7 +60,7 @@ def build_materials():
         a, b, c, d, e = dc
         m = {
             "id": mid,
-            "name": f"Mix -{mid} ({mu}u)",
+            "name": f"Mix -{mid} ({mu}µ)",
             "vendor": "Micrometals",
             "mu_i": mu,
             "color_code": colour,
@@ -96,6 +96,8 @@ def build_materials():
                 "factor": 1.0,
                 "exponent": 0.833,
                 "source": f"{CAT}, printed p.37 (PDF p.39): temp-rise factor 1.000 C/(mW/cm^2), exponent 0.833",
+                "aging_c": 75,
+                "aging_source": f"{CAT}, 'Temperature effects', printed p.3 (PDF p.5)",
             },
         }
         out[mid] = m
@@ -368,13 +370,13 @@ def main():
         od_mm, id_mm, ht_mm = od * 25.4, idd * 25.4, ht * 25.4
         r = single.get(sh)
         if r:
-            mlt, sa, src = r["mlt"], r["sa"], "winding table p.64"
+            mlt, sa, src = r["mlt"], r["sa"], f"{CAT}, winding tables printed p.64-65 (PDF p.66-67)"
         else:
             od_c, id_c, ht_c = od * 2.54, idd * 2.54, ht * 2.54
             mlt = round(k1 * (2 * ht_c + od_c - id_c) + k0, 3)
             bare = 2 * math.pi / 4 * (od_c**2 - id_c**2) + math.pi * (od_c + id_c) * ht_c
             sa = round(s1 * bare, 2)
-            src = "estimated from geometry (not listed in winding table p.64)"
+            src = f"estimated from geometry (not listed in the {CAT} winding tables, printed p.64-65)"
             warnings.append(f"{sh}: MLT/SA estimated")
         if abs(le * ae - ve) / ve > 0.05:
             warnings.append(f"{sh}: le*Ae = {le*ae:.3f} vs Ve {ve}")
@@ -411,12 +413,12 @@ def main():
         "shapes": shapes,
     }
     os.makedirs(os.path.join(ROOT, "data", "cores"), exist_ok=True)
-    with open(os.path.join(ROOT, "data", "cores", "micrometals-t-series.json"), "w", encoding="utf8") as fh:
+    with open(os.path.join(ROOT, "data", "cores", "micrometals-t-series.json"), "w", encoding="utf8", newline="\n") as fh:
         json.dump(fam, fh, indent=1)
     for mid, m in materials.items():
         if mid == "26":
             continue  # mix-26.json is maintained by hand (adds the T90-26 datasheet fit)
-        with open(os.path.join(ROOT, "data", "materials", f"mix-{mid}.json"), "w", encoding="utf8") as fh:
+        with open(os.path.join(ROOT, "data", "materials", f"mix-{mid}.json"), "w", encoding="utf8", newline="\n") as fh:
             json.dump(m, fh, indent=2)
     nparts = sum(len(s["parts"]) for s in shapes)
     print(f"{len(shapes)} shapes, {nparts} parts, {len(materials)} materials", file=sys.stderr)

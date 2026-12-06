@@ -3,7 +3,8 @@
   import { call } from '../lib/api';
   import type { FinderRow } from '../lib/types';
   import { tooltipStyle, type Palette, type Option } from '../lib/chart';
-  import { fx, toCsv } from '../lib/format';
+  import { fx, plotted, toCsv } from '../lib/format';
+  import { esc } from '../lib/draw/svg';
   import { exportFile } from '../lib/export';
   import { notify } from '../lib/notify.svelte';
   import Chart from '../components/Chart.svelte';
@@ -63,6 +64,8 @@
         return sortAsc ? c : -c;
       }),
   );
+  /** Designs the scatter leaves out: no finite worst-case loss (infinite, sent as null). */
+  const unplotted = $derived(view.filter((r) => !Number.isFinite(r.p_total_max_mw)).length);
   const nInfeasible = $derived(rows.filter((r) => !r.feasible).length);
   const nPass = $derived(rows.filter((r) => r.all_pass).length);
   const failNames: Record<string, string> = {
@@ -125,7 +128,8 @@
     if (!view.length) return null;
     const pass = view.filter((r) => r.all_pass);
     const fail = view.filter((r) => !r.all_pass);
-    const pt = (r: FinderRow) => ({ value: [r.ve_cm3, r.p_total_max_mw / 1000, r.dt_max_c], name: `${r.stack > 1 ? r.stack + 'x' : ''}${r.core_id} N=${r.turns}` });
+    // A design without a finite worst-case loss (sent as null) has no place on the log axis.
+    const pt = (r: FinderRow) => ({ value: [r.ve_cm3, plotted(r.p_total_max_mw, 1e-3), plotted(r.dt_max_c)], name: `${r.stack > 1 ? r.stack + 'x' : ''}${r.core_id} N=${r.turns}` });
     const ax = { color: p.report ? p.fg : p.muted, fontSize: p.fs };
     return {
       backgroundColor: p.bg,
@@ -134,7 +138,7 @@
       title: t ? { text: 'Core volume vs worst-case loss', left: 'center', top: 6, textStyle: { color: p.fg, fontSize: p.fs + 2 } } : undefined,
       legend: { top: t ? 36 : 4, textStyle: { color: p.fg, fontSize: p.fs }, data: ['All checks pass', 'Fails a check'] },
       grid: { left: p.report ? 80 : 66, right: 30, top: t ? 76 : 44, bottom: p.report ? 64 : 54 },
-      tooltip: p.report ? undefined : { trigger: 'item', ...tooltipStyle(p), formatter: (x: { name: string; value: number[] }) => `${x.name}<br/>Ve ${fx(x.value[0], 2)} cm³ · P ${fx(x.value[1], 3)} W · ΔT ${fx(x.value[2], 1)} °C` },
+      tooltip: p.report ? undefined : { trigger: 'item', ...tooltipStyle(p), formatter: (x: { name: string; value: number[] }) => `${esc(x.name)}<br/>Ve ${fx(x.value[0], 2)} cm³ · P ${fx(x.value[1], 3)} W · ΔT ${fx(x.value[2], 1)} °C` },
       xAxis: { type: 'log', name: 'Core volume Ve (cm³)', nameLocation: 'middle', nameGap: p.report ? 40 : 32, nameTextStyle: { color: p.fg, fontSize: p.fs + 1 }, axisLabel: ax, splitLine: { lineStyle: { color: p.grid } }, axisLine: { lineStyle: { color: p.axis } } },
       yAxis: { type: 'log', name: 'Worst-case total loss (W)', nameLocation: 'middle', nameGap: p.report ? 56 : 48, nameTextStyle: { color: p.fg, fontSize: p.fs + 1 }, axisLabel: ax, splitLine: { lineStyle: { color: p.grid } }, axisLine: { lineStyle: { color: p.axis } } },
       series: [
@@ -217,6 +221,7 @@
       {#if view.length > 300}<p class="muted small">Showing 300 of {view.length}; export CSV for all.</p>{/if}
     </div>
     <Chart title="Volume vs loss" build={scatter} height={480}
+      note={unplotted ? `${unplotted} of ${view.length} designs are not plotted: their worst-case loss has no finite value.` : ''}
       csv={() => ({ header: ['part', 'stack', 'N', 'Ve_cm3', 'P_total_mW', 'dT_C', 'pass'], rows: view.map((r) => [r.core_id, r.stack, r.turns, r.ve_cm3, r.p_total_max_mw, r.dt_max_c, r.all_pass]) })} />
   </div>
 {:else if !busy}

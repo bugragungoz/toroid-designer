@@ -44,7 +44,7 @@ export const screenPalette: Palette = {
   dash: ['solid', [7, 4], [2, 3], [9, 3, 2, 3], 'solid', [7, 4]],
   accent: '#d8b06a',
   limit: '#d8b06a',
-  font: 'Inter, "Segoe UI", system-ui, sans-serif',
+  font: "Inter, 'Segoe UI', system-ui, sans-serif",
   fs: 12,
   ramp: ['#101113', '#2b2f34', '#555b62', '#8d939a', '#c6cacf', '#f4f4f4'],
 };
@@ -60,7 +60,7 @@ const bugraDark: Palette = {
   dash: ['solid', 'solid', [7, 4], [2, 3], [9, 3, 2, 3], [7, 4]],
   accent: '#3ddc84',
   limit: '#e8705a',
-  font: '"Geist Sans", Geist, system-ui, sans-serif',
+  font: "'Geist Sans', Geist, system-ui, sans-serif",
   fs: 12,
   ramp: ['#131110', '#1e2b22', '#1f5a3a', '#2ea866', '#3ddc84', '#d8f8e5'],
 };
@@ -76,7 +76,7 @@ const bugraLight: Palette = {
   dash: ['solid', 'solid', [7, 4], [2, 3], [9, 3, 2, 3], [7, 4]],
   accent: '#086b37',
   limit: '#a63a25',
-  font: '"Geist Sans", Geist, system-ui, sans-serif',
+  font: "'Geist Sans', Geist, system-ui, sans-serif",
   fs: 12,
   ramp: ['#ffffff', '#d9efe1', '#9fd9b6', '#3ddc84', '#1a8f4f', '#064d28'],
 };
@@ -98,7 +98,7 @@ export function tooltipStyle(p: Palette) {
   return {
     backgroundColor: light ? '#ffffff' : p.fg === '#f4f1ec' ? '#24211e' : '#17191c',
     borderColor: light ? 'rgba(19,17,16,0.2)' : p.fg === '#f4f1ec' ? 'rgba(244,241,236,0.18)' : '#33373c',
-    textStyle: { color: p.fg, fontSize: 12, fontFamily: '"JetBrains Mono", Consolas, monospace' },
+    textStyle: { color: p.fg, fontSize: 12, fontFamily: "'JetBrains Mono', Consolas, monospace" },
   };
 }
 

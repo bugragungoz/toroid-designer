@@ -40,10 +40,17 @@ pub struct Converter {
     pub j_max_a_mm2: f64,
     #[serde(default = "d_mu")]
     pub mu_min_pct: f64,
+    /// Ambient temperature [C]. The core runs at ambient + temperature rise, and so does the
+    /// copper when the design's copper follows the operating temperature.
+    #[serde(default = "d_amb")]
+    pub t_amb_c: f64,
 }
 
 fn d_dt() -> f64 {
     40.0
+}
+fn d_amb() -> f64 {
+    25.0
 }
 fn d_j() -> f64 {
     8.0
@@ -70,6 +77,7 @@ impl Default for Converter {
             dt_max_c: d_dt(),
             j_max_a_mm2: d_j(),
             mu_min_pct: d_mu(),
+            t_amb_c: d_amb(),
         }
     }
 }
@@ -152,8 +160,13 @@ impl Converter {
 
     /// Worst-case reference points used in the design report.
     pub fn reference_points(&self) -> ReferencePoints {
-        let buck_vout = (self.vin_max / 2.0).clamp(self.vout_min, self.vout_max.min(self.vin_max));
-        let boost_ripple_vin = (self.vout_max / 2.0).clamp(self.vin_min, self.vin_max);
+        // max/min instead of f64::clamp: clamp panics when the bounds cross (a boost-only range
+        // with Vout min above Vin max, or min and max typed the wrong way round). A point that
+        // ends up outside the topology's range is marked invalid by `solve` (buck or boost only)
+        // or by `losses` and `sweep_turns` (an FSBB buck point with Vout not below Vin).
+        let hi = self.vout_max.min(self.vin_max);
+        let buck_vout = (self.vin_max / 2.0).max(self.vout_min).min(hi);
+        let boost_ripple_vin = (self.vout_max / 2.0).max(self.vin_min).min(self.vin_max);
         ReferencePoints {
             buck_ripple: OperatingPoint { vin: self.vin_max, vout: buck_vout, iout: self.iout_max },
             boost_current: OperatingPoint {

@@ -28,10 +28,10 @@
   },
   "sources": {
     "geometry": "T90-26 datasheet rev. 2022-Oct-18 (OD/ID/HT nominal and coated limits)",
-    "tolerance": "Catalog printed p.4 (PDF p.6): T80-T141 OD/ID +-0.020 in, Ht +-0.025 in",
-    "al_nh": "T90-26 datasheet; catalog printed p.9 (PDF p.11): 70.0 nH/N^2",
-    "le_ae_ve": "T90-26 datasheet; catalog printed p.9 (PDF p.11): 5.78 cm, 0.395 cm^2, 2.28 cm^3",
-    "wa_sa_mlt": "T90-26 datasheet: WA 1.42 cm^2, sa 21.0 cm^2, mlt 3.70 cm. Catalog winding tables p.64-65 list T90 MLT 3.64 cm and SA 22.4 cm^2",
+    "tolerance": "Micrometals T-series catalog, printed p.4 (PDF p.6): T80-T141 OD/ID +-0.020 in, Ht +-0.025 in",
+    "al_nh": "T90-26 datasheet; Micrometals T-series catalog, printed p.9 (PDF p.11): 70.0 nH/N^2",
+    "le_ae_ve": "T90-26 datasheet; Micrometals T-series catalog, printed p.9 (PDF p.11): 5.78 cm, 0.395 cm^2, 2.28 cm^3",
+    "wa_sa_mlt": "T90-26 datasheet: WA 1.42 cm^2, sa 21.0 cm^2, mlt 3.70 cm. The Micrometals T-series catalog winding tables, printed p.64-65 (PDF p.66-67), list T90 MLT 3.64 cm and SA 22.4 cm^2",
     "winding_table": "T90-26 datasheet winding table (single layer / full winding, Rdc at 20 C)"
   }
 }

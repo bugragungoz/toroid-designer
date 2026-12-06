@@ -1,9 +1,9 @@
 <script lang="ts">
   import { app, useCall, type Variant } from '../lib/state.svelte';
-  import type { LiResult, LossSummary, SweepRow, Design } from '../lib/types';
+  import type { LiResult, LossSummary, ModeEnvelope, SweepRow, Design } from '../lib/types';
   import { call } from '../lib/api';
   import { lineOption, tooltipStyle, type Palette, type Option } from '../lib/chart';
-  import { fx } from '../lib/format';
+  import { fx, milli, plotted } from '../lib/format';
   import Chart from '../components/Chart.svelte';
   import DataTable from '../components/DataTable.svelte';
   import CorePicker from '../components/CorePicker.svelte';
@@ -112,11 +112,37 @@
       legend: 'auto',
     }, t);
   }
+  type EnvKey = 'ipk_max' | 'p_core_max' | 'p_cu_max' | 'p_total_max' | 'dt_max';
+  /** Worst case of a quantity over the modes that run (NaN without operating points). The engine
+   *  sends an infinite value (no steady state in the model) as null: it counts as +inf, never as
+   *  0 or as the other mode's value. */
+  function worst(s: LossSummary | null, key: EnvKey): number {
+    const vals = [s?.envelope.buck, s?.envelope.boost]
+      .filter((e): e is ModeEnvelope => !!e && e.points > 0)
+      .map((e) => (e[key].value as number | null) ?? Infinity);
+    return vals.length ? Math.max(...vals) : NaN;
+  }
+  /** Lowest %µ over the modes that run; no value (null) gives NaN, never a best value. */
+  function muMin(s: LossSummary): number {
+    const vals = [s.envelope.buck, s.envelope.boost].filter((e): e is ModeEnvelope => !!e && e.points > 0).map((e) => (e.mu_min.value as number | null) ?? NaN);
+    return vals.length ? Math.min(...vals) : NaN;
+  }
+  /** Highest peak AC flux of the reference points that run (null, no value, counts as +inf). */
+  function bpkMax(s: LossSummary): number {
+    const vals = [s.buck_ripple, s.boost_current, s.boost_ripple].filter((x) => x.valid).map((x) => (x.bpk_g as number | null) ?? Infinity);
+    return vals.length ? Math.max(...vals) : NaN;
+  }
+  const lossVals = $derived(sums.map((s) => ({ core: worst(s, 'p_core_max'), cu: worst(s, 'p_cu_max'), dt: worst(s, 'dt_max') })));
+  /** Variants with an infinite worst-case loss or rise: the chart has no bars for them. */
+  const lossGaps = $derived(names.filter((_, i) => lossVals[i] && (lossVals[i].cu === Infinity || lossVals[i].dt === Infinity)));
+  const csvLoss = (v: number) => (v === Infinity ? 'inf' : v);
+
   function lossChart(p: Palette, t: boolean): Option | null {
     if (!sums.some((s) => s)) return null;
-    const core = sums.map((s) => (s ? Math.max(s.envelope.boost?.p_core_max.value ?? 0, s.envelope.buck?.p_core_max.value ?? 0) : 0));
-    const cu = sums.map((s) => (s ? Math.max(s.envelope.boost?.p_cu_max.value ?? 0, s.envelope.buck?.p_cu_max.value ?? 0) : 0));
-    const dt = sums.map((s) => (s ? Math.max(s.envelope.boost?.dt_max.value ?? 0, s.envelope.buck?.dt_max.value ?? 0) : 0));
+    const ok = lossVals.map((v) => Number.isFinite(v.core) && Number.isFinite(v.cu) && Number.isFinite(v.dt));
+    const core = lossVals.map((v, i) => (ok[i] ? plotted(v.core, 1, 1) : NaN));
+    const cu = lossVals.map((v, i) => (ok[i] ? plotted(v.cu, 1, 1) : NaN));
+    const dt = lossVals.map((v, i) => (ok[i] ? plotted(v.dt, 1, 2) : NaN));
     const ax = { color: p.report ? p.fg : p.muted, fontSize: p.fs };
     return {
       backgroundColor: p.bg,
@@ -132,10 +158,10 @@
         { type: 'value', name: 'ΔT (°C)', nameLocation: 'middle', nameGap: p.report ? 48 : 40, nameTextStyle: { color: p.fg, fontSize: p.fs + 1 }, axisLabel: ax, splitLine: { show: false }, axisLine: { show: true, lineStyle: { color: p.axis } } },
       ],
       series: [
-        { name: 'Core loss', type: 'bar', stack: 'p', data: core.map((v) => +v.toFixed(1)), itemStyle: { color: p.series[0] }, barMaxWidth: 56 },
-        { name: 'Copper loss (DC)', type: 'bar', stack: 'p', data: cu.map((v) => +v.toFixed(1)), itemStyle: { color: p.series[4] } },
+        { name: 'Core loss', type: 'bar', stack: 'p', data: core, itemStyle: { color: p.series[0] }, barMaxWidth: 56 },
+        { name: 'Copper loss (DC)', type: 'bar', stack: 'p', data: cu, itemStyle: { color: p.series[4] } },
         {
-          name: 'ΔT', type: 'line', yAxisIndex: 1, data: dt.map((v) => +v.toFixed(2)), symbol: 'rect', symbolSize: 9,
+          name: 'ΔT', type: 'line', yAxisIndex: 1, data: dt, symbol: 'rect', symbolSize: 9,
           lineStyle: { color: p.accent, type: 'dashed', width: 1.5 }, itemStyle: { color: p.accent },
           markLine: { symbol: 'none', silent: true, data: [{ yAxis: app.conv.dt_max_c, label: { formatter: `ΔT limit ${app.conv.dt_max_c} °C`, color: p.limit, position: 'insideEndTop' }, lineStyle: { color: p.limit, type: 'dashed' } }] },
         },
@@ -150,15 +176,16 @@
     ['AL used (nH/N²)', (s) => s.custom.al_nh, 1, null],
     ['K buck, mode', (s) => s.envelope.buck?.k_mode ?? NaN, 3, 'min'],
     ['K boost, mode', (s) => s.envelope.boost?.k_mode ?? NaN, 3, 'min'],
-    ['Ipk max (A)', (s) => Math.max(s.envelope.boost?.ipk_max.value ?? 0, s.envelope.buck?.ipk_max.value ?? 0), 3, 'min'],
-    ['Leff at boost max I (µH)', (s) => s.boost_current.l_uh, 2, 'max'],
-    ['%µ min', (s) => Math.min(s.envelope.boost?.mu_min.value ?? 999, s.envelope.buck?.mu_min.value ?? 999), 1, 'max'],
-    ['Bpk max (G)', (s) => Math.max(s.buck_ripple.bpk_g, s.boost_current.bpk_g, s.boost_ripple.bpk_g), 0, 'min'],
-    ['P core max (mW)', (s) => Math.max(s.envelope.boost?.p_core_max.value ?? 0, s.envelope.buck?.p_core_max.value ?? 0), 0, 'min'],
-    ['P copper max (mW)', (s) => Math.max(s.envelope.boost?.p_cu_max.value ?? 0, s.envelope.buck?.p_cu_max.value ?? 0), 0, 'min'],
-    ['P total max (mW)', (s) => Math.max(s.envelope.boost?.p_total_max.value ?? 0, s.envelope.buck?.p_total_max.value ?? 0), 0, 'min'],
-    ['ΔT max (°C)', (s) => Math.max(s.envelope.boost?.dt_max.value ?? 0, s.envelope.buck?.dt_max.value ?? 0), 1, 'min'],
-    ['Rdc (mΩ)', (s) => s.winding.rdc_ohm * 1e3, 2, 'min'],
+    ['Ipk max (A)', (s) => worst(s, 'ipk_max'), 3, 'min'],
+    // The boost reference point runs only where the range boosts (else the engine marks it invalid).
+    ['Leff at boost max I (µH)', (s) => (s.boost_current.valid ? s.boost_current.l_uh : NaN), 2, 'max'],
+    ['%µ min', (s) => muMin(s), 1, 'max'],
+    ['Bpk max (G)', (s) => bpkMax(s), 0, 'min'],
+    ['P core max (mW)', (s) => worst(s, 'p_core_max'), 0, 'min'],
+    ['P copper max (mW)', (s) => worst(s, 'p_cu_max'), 0, 'min'],
+    ['P total max (mW)', (s) => worst(s, 'p_total_max'), 0, 'min'],
+    ['ΔT max (°C)', (s) => worst(s, 'dt_max'), 1, 'min'],
+    ['Rdc (mΩ)', (s) => milli(s.winding.rdc_ohm), 2, 'min'],
     ['Passes / full winding', (s) => s.winding.passes / (s.winding.table_full_winding ?? s.winding.inner_capacity), 2, null],
     ['Core volume (cm³)', (_s, d) => d.core.ve_cm3 * d.stack, 2, 'min'],
   ];
@@ -291,7 +318,8 @@
       csv={() => ({ header: ['variant', 'N', 'K_buck', 'K_boost'], rows: sweeps.flatMap((r, i) => (r ?? []).map((x) => [names[i], x.turns, x.k_buck, x.k_boost])) })} />
   {/if}
   <Chart title="Worst-case losses" build={lossChart} height={400}
-    csv={() => ({ header: ['variant', 'P_core_mW', 'P_cu_mW', 'dT_C'], rows: sums.map((s, i) => [names[i], s?.envelope.boost?.p_core_max.value ?? s?.envelope.buck?.p_core_max.value, s?.envelope.boost?.p_cu_max.value ?? s?.envelope.buck?.p_cu_max.value, s?.envelope.boost?.dt_max.value ?? s?.envelope.buck?.dt_max.value]) })} />
+    note={lossGaps.length ? `No bars for ${lossGaps.join(', ')}: no finite worst-case loss or rise (no steady state in the model).` : ''}
+    csv={() => ({ header: ['variant', 'P_core_mW', 'P_cu_mW', 'dT_C'], rows: lossVals.map((v, i) => [names[i], csvLoss(v.core), csvLoss(v.cu), csvLoss(v.dt)]) })} />
 </div>
 <div class="mt">
   <DataTable title="Side-by-side metrics (best value marked)" header={['Metric', ...names]} rows={[...tableRows, passRow]} />

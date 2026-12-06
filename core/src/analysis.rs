@@ -67,6 +67,8 @@ pub struct ModeEnvelope {
     pub p_cu_max: At,
     pub p_total_max: At,
     pub dt_max: At,
+    /// Highest RMS current density (DC plus ripple) per copper area of all strands.
+    pub j_max: At,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -90,9 +92,21 @@ pub fn operating_points(conv: &Converter, grid: &Grid) -> Vec<OperatingPoint> {
 }
 
 pub fn envelope(d: &Design, conv: &Converter, opts: &SolveOptions, grid: &Grid) -> Envelope {
-    let sols: Vec<Solution> =
-        operating_points(conv, grid).iter().map(|op| solve(d, conv, op, opts)).collect();
-    Envelope { buck: mode_envelope(&sols, Mode::Buck), boost: mode_envelope(&sols, Mode::Boost) }
+    envelope_of(&solve_points(d, conv, opts, grid))
+}
+
+fn solve_points(d: &Design, conv: &Converter, opts: &SolveOptions, grid: &Grid) -> Vec<Solution> {
+    operating_points(conv, grid).iter().map(|op| solve(d, conv, op, opts)).collect()
+}
+
+fn envelope_of(sols: &[Solution]) -> Envelope {
+    Envelope { buck: mode_envelope(sols, Mode::Buck), boost: mode_envelope(sols, Mode::Boost) }
+}
+
+/// A point that counts for the envelope: running and loaded. Vin == Vout has zero ripple in this
+/// model; it belongs to the buck-boost transition region and is skipped.
+fn counts(s: &Solution) -> bool {
+    s.valid && s.il > 0.0 && (s.op.vin - s.op.vout).abs() >= 1e-9
 }
 
 pub fn mode_envelope(sols: &[Solution], mode: Mode) -> Option<ModeEnvelope> {
@@ -111,13 +125,9 @@ pub fn mode_envelope(sols: &[Solution], mode: Mode) -> Option<ModeEnvelope> {
         p_cu_max: At::none(),
         p_total_max: At::none(),
         dt_max: At::none(),
+        j_max: At::none(),
     };
-    for s in sols.iter().filter(|s| s.valid && s.mode == mode && s.il > 0.0) {
-        // Vin == Vout has zero ripple in this model; it belongs to the buck-boost
-        // transition region and is skipped for the envelope.
-        if (s.op.vin - s.op.vout).abs() < 1e-9 {
-            continue;
-        }
+    for s in sols.iter().filter(|s| s.mode == mode && counts(s)) {
         e.points += 1;
         e.il_max.max(s, s.il);
         e.di_max.max(s, s.di);
@@ -130,6 +140,7 @@ pub fn mode_envelope(sols: &[Solution], mode: Mode) -> Option<ModeEnvelope> {
         e.p_cu_max.max(s, s.p_cu_mw);
         e.p_total_max.max(s, s.p_total_mw);
         e.dt_max.max(s, s.dt_c);
+        e.j_max.max(s, s.j_a_mm2);
     }
     if e.points == 0 {
         return None;
@@ -240,9 +251,9 @@ pub fn sweep_turns(
             let mut dn = d.clone();
             dn.turns = n;
             let env = envelope(&dn, conv, opts, grid);
-            let kb = solve(&dn, conv, &r.buck_ripple, opts);
-            let kc = solve(&dn, conv, &r.boost_current, opts);
-            let kr = solve(&dn, conv, &r.boost_ripple, opts);
+            let kb = buck_reference(&dn, conv, &r, opts);
+            let kc = boost_reference(&dn, conv, &r.boost_current, opts);
+            let kr = boost_reference(&dn, conv, &r.boost_ripple, opts);
             let both = [env.buck.as_ref(), env.boost.as_ref()];
             let fmax = |f: &dyn Fn(&ModeEnvelope) -> f64| {
                 both.iter().flatten().map(|e| f(e)).fold(f64::NAN, f64::max)
@@ -378,10 +389,14 @@ pub struct Check {
     pub value: f64,
     pub limit: f64,
     pub unit: String,
-    /// "le" means value <= limit passes, "ge" means value >= limit passes.
+    /// "le" means value <= limit passes, "ge" means value >= limit passes, "lt" value < limit;
+    /// "info" is information only and always passes.
     pub rule: String,
     pub pass: bool,
     pub at: String,
+    /// Remark for the user, set by an information check whose value reaches its threshold.
+    #[serde(default)]
+    pub note: String,
 }
 
 /// Relative tolerance for limit checks, so a value that rounds to the limit at
@@ -405,11 +420,42 @@ fn check(id: &str, label: &str, value: f64, rule: &str, limit: f64, unit: &str, 
         rule: rule.into(),
         pass: pass && value.is_finite(),
         at,
+        note: String::new(),
     }
 }
 
 fn at_str(a: &At) -> String {
-    format!("Vin {:.2} V, Vout {:.2} V", a.vin, a.vout)
+    if a.vin.is_finite() && a.vout.is_finite() {
+        format!("Vin {:.2} V, Vout {:.2} V", a.vin, a.vout)
+    } else {
+        "no operating point in the range".into()
+    }
+}
+
+/// The buck reference point (Vin max, Vout = Vin max / 2 within the Vout range). A range without
+/// buck operation clamps it to Vout = Vin, which FSBB would run as a buck point with zero ripple;
+/// it is marked as not running, as the envelope skips Vin = Vout.
+fn buck_reference(d: &Design, conv: &Converter, r: &ReferencePoints, opts: &SolveOptions) -> Solution {
+    let mut s = solve(d, conv, &r.buck_ripple, opts);
+    if r.buck_ripple.vout >= r.buck_ripple.vin {
+        s.valid = false;
+    }
+    s
+}
+
+/// A boost reference point (`boost_current` or `boost_ripple`). A range without boost operation
+/// leaves it at Vin >= Vout, which FSBB runs as a buck point (with zero ripple at Vin = Vout) and
+/// a buck converter as a buck point; it is marked as not running, like the buck reference.
+fn boost_reference(d: &Design, conv: &Converter, op: &OperatingPoint, opts: &SolveOptions) -> Solution {
+    let mut s = solve(d, conv, op, opts);
+    if s.mode != Mode::Boost {
+        s.valid = false;
+    }
+    s
+}
+
+fn at_op(s: &Solution) -> String {
+    format!("Vin {:.2} V, Vout {:.2} V", s.op.vin, s.op.vout)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -432,9 +478,10 @@ pub fn losses(
     custom: &OperatingPoint,
 ) -> LossSummary {
     let r = conv.reference_points();
-    let env = envelope(d, conv, opts, grid);
+    let sols = solve_points(d, conv, opts, grid);
+    let env = envelope_of(&sols);
     let mut w = d.winding();
-    w.skin_depth_mm = crate::design::skin_depth_mm(conv.fsw_hz, d.cu_temp_c);
+    w.skin_depth_mm = crate::design::skin_depth_mm(conv.fsw_hz, w.rdc_temp_c);
     let mut checks = Vec::new();
     if let Some(e) = &env.buck {
         checks.push(check("k_buck", "Buck K = dI_max / IL_max", e.k_mode, "le", conv.k_buck_max, "", at_str(&e.di_max)));
@@ -463,16 +510,79 @@ pub fn losses(
     let mu = worst(&|e| &e.mu_min, true);
     checks.push(check("mu_min", "Minimum %mu at peak current", mu.value, "ge", conv.mu_min_pct, "%", at_str(&mu)));
     let dt = worst(&|e| &e.dt_max, false);
-    checks.push(check("dt", "Temperature rise", dt.value, "le", conv.dt_max_c, "C", at_str(&dt)));
-    let j_worst = {
-        let s = solve(d, conv, &r.boost_current, opts);
-        s.j_a_mm2
-    };
-    checks.push(check("j", "Current density (boost, max IL)", j_worst, "le", conv.j_max_a_mm2, "A/mm2", "boost max-current point".into()));
-    let layers = if w.inner_capacity > 0 {
-        (w.passes as f64 / w.inner_capacity as f64).ceil()
+    let mut c = check("dt", "Temperature rise", dt.value, "le", conv.dt_max_c, "C", at_str(&dt));
+    if dt.value == f64::INFINITY {
+        c.note = "No finite temperature rise at this point: the copper loss or the copper temperature has no finite steady value in the model.".into();
+    }
+    checks.push(c);
+    // Worst case over the operating area of the topology, like the other checks (the boost
+    // max-current point alone misses the buck worst case and may lie outside the topology).
+    let j = worst(&|e| &e.j_max, false);
+    checks.push(check("j", "Current density J (worst case)", j.value, "le", conv.j_max_a_mm2, "A/mm2", at_str(&j)));
+    // Information from the thermal data. The catalog asks for a thermal aging evaluation of designs
+    // at or above 75 C, and advises against designs whose core loss exceeds the copper loss, since
+    // aging raises the eddy-current loss, which heats the core further and can lead to thermal
+    // runaway (printed p.3). The core temperature is taken at the hottest point.
+    if dt.value.is_finite() {
+        let th = &d.material.thermal;
+        let page = if th.aging_source.is_empty() { "the material data".to_string() } else { th.aging_source.clone() };
+        let t_core = conv.t_amb_c + dt.value;
+        let limit = th.aging_c.unwrap_or(f64::NAN);
+        let mut c = check("t_core", "Core temperature, ambient + rise (info)", t_core, "info", limit, "C", at_str(&dt));
+        if t_core >= limit {
+            c.note = format!("At or above {limit} °C: evaluate the thermal aging of the core ({page}).");
+        }
+        checks.push(c);
+        if let Some(aging) = th.aging_c {
+            // The advice matters where the core ages: the highest ratio over the points whose core
+            // reaches the threshold. With no such point, the ratio at the hottest point, which
+            // reaches it first when the ambient rises.
+            let ratio = |s: &Solution| if s.p_cu_mw > 0.0 { s.p_core_mw / s.p_cu_mw } else { f64::INFINITY };
+            let pts: Vec<&Solution> = sols.iter().filter(|s| counts(s)).collect();
+            let aged = pts
+                .iter()
+                .copied()
+                .filter(|s| s.t_core_c >= aging)
+                .fold(None::<&Solution>, |best, s| match best {
+                    Some(b) if ratio(b) >= ratio(s) => Some(b),
+                    _ => Some(s),
+                });
+            let hottest = pts.iter().copied().find(|s| s.op.vin == dt.vin && s.op.vout == dt.vout);
+            if let Some(s) = aged.or(hottest) {
+                let x = ratio(s);
+                let at = if aged.is_some() {
+                    format!("{}, core {:.1} °C", at_op(s), s.t_core_c)
+                } else {
+                    format!("{}, hottest point, core {:.1} °C", at_op(s), s.t_core_c)
+                };
+                let mut c = check("core_cu", "Core loss / copper loss (info)", x, "info", 1.0, "", at);
+                if x > 1.0 {
+                    c.note = if aged.is_some() {
+                        format!(
+                            "Core loss above copper loss with the core at {:.1} °C, at or above {aging} °C: the data advises against it, aging raises the eddy-current loss and can lead to thermal runaway ({page}).",
+                            s.t_core_c
+                        )
+                    } else {
+                        format!(
+                            "Core loss above copper loss at the hottest point, with the core below {aging} °C: the data advises against core-loss-dominated designs, as aging raises the core loss ({page})."
+                        )
+                    };
+                }
+                checks.push(c);
+            }
+        }
+    }
+    // Layers as the winding layout stacks them: each layer inward holds fewer passes.
+    let lay = d.winding_layout();
+    let fit_at = if w.inner_capacity > 0 {
+        let n = lay.layers.len();
+        if lay.fits_inside {
+            format!("overall wire {:.3} mm, {} layer{}", w.overall_mm, n, if n == 1 { "" } else { "s" })
+        } else {
+            format!("overall wire {:.3} mm, the hole fills after {} layer{}", w.overall_mm, n, if n == 1 { "" } else { "s" })
+        }
     } else {
-        f64::INFINITY
+        format!("overall wire {:.3} mm, no room on the inner circumference", w.overall_mm)
     };
     checks.push(check(
         "fit_inner",
@@ -481,12 +591,12 @@ pub fn losses(
         "info",
         w.inner_capacity as f64,
         "passes",
-        format!("overall wire {:.3} mm, {} layer(s)", w.overall_mm, layers),
+        fit_at,
     ));
     if let Some(full) = w.table_full_winding {
         checks.push(check(
             "fit_full",
-            "Passes vs. datasheet full winding",
+            "Passes vs. full winding of the winding table",
             w.passes as f64,
             "le",
             (full + 1e-6).floor(),
@@ -496,9 +606,9 @@ pub fn losses(
     }
     LossSummary {
         reference: r,
-        buck_ripple: solve(d, conv, &r.buck_ripple, opts),
-        boost_current: solve(d, conv, &r.boost_current, opts),
-        boost_ripple: solve(d, conv, &r.boost_ripple, opts),
+        buck_ripple: buck_reference(d, conv, &r, opts),
+        boost_current: boost_reference(d, conv, &r.boost_current, opts),
+        boost_ripple: boost_reference(d, conv, &r.boost_ripple, opts),
         custom: solve(d, conv, custom, opts),
         envelope: env,
         winding: w,

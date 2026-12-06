@@ -14,9 +14,10 @@ pub mod finder;
 pub mod library;
 pub mod model;
 pub mod solve;
+pub mod waveform;
 
 pub use converter::{Converter, Mode, OperatingPoint};
-pub use design::{Design, Wire};
+pub use design::{Design, Wire, WindingLayout};
 pub use library::Library;
 pub use model::{h_oe, CoreShape, Material};
 pub use solve::{solve, Seed, Solution, SolveOptions};

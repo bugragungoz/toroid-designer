@@ -18,6 +18,7 @@ const filters: Record<string, { name: string; extensions: string[] }> = {
   png: { name: 'PNG image', extensions: ['png'] },
   csv: { name: 'CSV table', extensions: ['csv'] },
   json: { name: 'JSON', extensions: ['json'] },
+  html: { name: 'HTML report', extensions: ['html'] },
 };
 
 const mimes: Record<string, string> = {
@@ -25,6 +26,7 @@ const mimes: Record<string, string> = {
   png: 'image/png',
   csv: 'text/csv',
   json: 'application/json',
+  html: 'text/html',
 };
 
 // UTF-8 BOM so spreadsheet programs read CSV units (e.g. "µ") correctly.
@@ -119,6 +121,31 @@ export async function pickFolder(): Promise<string | null> {
   const { open } = await import('@tauri-apps/plugin-dialog');
   const r = await open({ directory: true, multiple: false, defaultPath: app.outDir || undefined });
   return typeof r === 'string' ? r : null;
+}
+
+/** Opens an exported document (report, image, table) with its default program (desktop only). */
+export async function openPath(path: string): Promise<void> {
+  if (!isTauri || !path) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  try {
+    await invoke('open_path', { path });
+  } catch (e) {
+    notify(`Could not open ${path}: ${e}`, true);
+  }
+}
+
+/** Opens a GitHub page of the project in the default browser (a new tab in a browser build). */
+export async function openUrl(url: string): Promise<void> {
+  if (!isTauri) {
+    window.open(url, '_blank', 'noopener');
+    return;
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  try {
+    await invoke('open_url', { url });
+  } catch (e) {
+    notify(`Could not open ${url}: ${e}`, true);
+  }
 }
 
 export async function openFolder(dir: string): Promise<void> {

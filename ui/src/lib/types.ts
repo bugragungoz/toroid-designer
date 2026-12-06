@@ -5,9 +5,12 @@ export interface Material {
   id: string; name: string; vendor: string; mu_i: number; color_code: string; description?: string; al_tolerance_pct: number;
   dc_bias: DcBiasFit[];
   dc_bias_check?: { h_oe: number; nominal_pct: number; min_pct: number | null; source: string } | null;
+  /** Check point of the catalog fit when it differs from `dc_bias_check` (mix -26). */
+  dc_bias_check_catalog?: { h_oe: number; nominal_pct: number; min_pct: number | null; source: string } | null;
   core_loss: { model: string; source?: string; [k: string]: unknown };
   core_loss_check?: { bpk_g: number; f_hz: number; nominal_mw_cm3: number; max_mw_cm3: number; source: string } | null;
-  thermal: { factor: number; exponent: number; source: string };
+  /** aging_c: core temperature from which the data asks for a thermal aging evaluation [C]. */
+  thermal: { factor: number; exponent: number; source: string; aging_c?: number | null; aging_source?: string };
 }
 export interface CoreShape {
   id: string; shape: string; material: string;
@@ -25,6 +28,8 @@ export interface Design {
   name: string; material: Material; core: CoreShape; stack: number; turns: number;
   al_override_nh: number | null; al_tol_pct: number; bias_fit: string; mu_factor: number;
   wire: Wire; cu_temp_c: number; mlt_override_cm: number | null; sa_override_cm2: number | null;
+  /** Rdc at ambient + temperature rise (iterated) instead of at `cu_temp_c`. */
+  cu_temp_auto: boolean;
 }
 export type Topology = 'fsbb' | 'buck' | 'boost';
 export interface Converter {
@@ -32,6 +37,8 @@ export interface Converter {
   vin_min: number; vin_max: number; vout_min: number; vout_max: number; iout_max: number; p_max: number;
   fsw_hz: number; eta_boost: number; ocp_a: number; k_buck_max: number; k_boost_max: number;
   dt_max_c: number; j_max_a_mm2: number; mu_min_pct: number;
+  /** Ambient temperature [C]. */
+  t_amb_c: number;
 }
 export interface OperatingPoint { vin: number; vout: number; iout: number }
 export type Seed = { kind: 'target_k' } | { kind: 'l0' } | { kind: 'ipk'; value: number };
@@ -47,8 +54,12 @@ export interface Solution {
   op: OperatingPoint; mode: Mode; valid: boolean; duty: number; iout: number; pout: number; il: number; vton_vs: number;
   k_target: number; al_nh: number; l0_uh: number; steps: Step[]; converged: boolean;
   ipk: number; ivalley: number; di: number; k: number; h_oe: number; mu_pct: number; mu_eff: number; l_uh: number;
-  irms: number; delta_b_g: number; bpk_g: number; core_loss_mw_cm3: number; p_core_mw: number; rdc_ohm: number;
-  p_cu_mw: number; p_total_mw: number; dt_c: number; j_a_mm2: number; energy_uj: number;
+  irms: number; delta_b_g: number; bpk_g: number; core_loss_mw_cm3: number; p_core_mw: number;
+  /** Copper temperature of the point [C] and Rdc at it [ohm]. */
+  cu_temp_c: number; rdc_ohm: number;
+  p_cu_mw: number; p_total_mw: number; dt_c: number;
+  /** Core temperature: ambient + rise [C]. */
+  t_core_c: number; j_a_mm2: number; energy_uj: number;
   h_ocp_oe: number; mu_ocp_pct: number; l_ocp_uh: number; skin_depth_mm: number;
 }
 export interface EffectiveCore {
@@ -58,16 +69,26 @@ export interface EffectiveCore {
 export interface Winding {
   passes: number; overall_mm: number; inner_capacity: number; table_single_layer: number | null;
   table_full_winding: number | null; window_fill_pct: number; mlt_cm: number; length_m: number;
-  area_mm2: number; rdc_ohm: number; skin_depth_mm: number;
+  area_mm2: number;
+  /** Rdc at `rdc_temp_c`: the fixed copper temperature, or 20 C when the copper follows the rise. */
+  rdc_ohm: number; rdc_temp_c: number; skin_depth_mm: number;
 }
 export interface At { vin: number; vout: number; value: number }
 export interface ModeEnvelope {
   mode: Mode; points: number; il_max: At; di_max: At; k_mode: number; k_point_max: At; ipk_max: At;
   h_max: At; mu_min: At; l_min: At; p_core_max: At; p_cu_max: At; p_total_max: At; dt_max: At;
+  /** Highest RMS current density (DC plus ripple) per copper area. */
+  j_max: At;
 }
 export interface Envelope { buck: ModeEnvelope | null; boost: ModeEnvelope | null }
 export interface ReferencePoints { buck_ripple: OperatingPoint; boost_current: OperatingPoint; boost_ripple: OperatingPoint }
-export interface Check { id: string; label: string; value: number; limit: number; unit: string; rule: string; pass: boolean; at: string }
+export interface Check {
+  id: string; label: string; value: number; limit: number; unit: string;
+  /** 'le' | 'ge' | 'lt', or 'info' (information only, always passes). */
+  rule: string; pass: boolean; at: string;
+  /** Remark of an information check that reached its threshold; empty otherwise. */
+  note?: string;
+}
 export interface LossSummary {
   reference: ReferencePoints; buck_ripple: Solution; boost_current: Solution; boost_ripple: Solution; custom: Solution;
   envelope: Envelope; winding: Winding; checks: Check[];
@@ -93,4 +114,33 @@ export interface FinderRow {
   mu_min_pct: number; p_core_max_mw: number; p_cu_max_mw: number; p_total_max_mw: number; dt_max_c: number;
   j_a_mm2: number; passes: number; full_capacity: number | null; inner_capacity: number; od_mm: number;
   ht_mm: number; ve_cm3: number; all_pass: boolean; fails: string[];
+}
+
+/** One current on the DC-bias curve. */
+export interface BiasPoint { i_a: number; h_oe: number; mu_pct: number; l_uh: number }
+/** Ideal CCM waveform of one operating point (`waveform` command). */
+export interface Waveform {
+  mode: Mode; valid: boolean; periods: number; fsw_hz: number; period_us: number; duty: number; ton_us: number;
+  il: number; ipk: number; ivalley: number; di: number; l_uh: number;
+  /** Inductor voltage during the on-time and the off-time [V]. */
+  v_on: number; v_off: number;
+  /** Current vertices (valley, peak, valley, ...) and the voltage as a step function. */
+  t_us: number[]; i_a: number[]; tv_us: number[]; v_v: number[];
+  valley: BiasPoint; avg: BiasPoint; peak: BiasPoint;
+  solution: Solution;
+}
+export interface WindingLayer { index: number; radius_mm: number; capacity: number; used: number }
+/** Layer-by-layer winding inside the core hole (`winding_layout` command). */
+export interface WindingLayout {
+  turns: number; strands: number; passes: number; bare_mm: number; overall_mm: number;
+  od_mm: number; id_mm: number; ht_mm: number;
+  od_coated_max_mm: number; id_coated_min_mm: number; ht_coated_max_mm: number;
+  stack: number; stack_ht_mm: number;
+  /** Diameter available for the winding (coated minimum ID) [mm]. */
+  id_wind_mm: number;
+  layers: WindingLayer[];
+  fits_inside: boolean;
+  /** Free hole left in the middle after the inner layers [mm]. */
+  hole_mm: number;
+  table_full_winding: number | null; within_full_winding: boolean | null;
 }

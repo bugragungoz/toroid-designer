@@ -4,10 +4,10 @@ members = ["core", "wasm", "src-tauri"]
 default-members = ["core"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/OWNER/toroid-designer"
+repository = "https://github.com/bugragungoz/toroid-designer"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

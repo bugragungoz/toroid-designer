@@ -10,6 +10,11 @@ pub const ALPHA_CU: f64 = 0.00393;
 /// Vacuum permeability [H/m].
 pub const MU0: f64 = 4.0e-7 * PI;
 
+/// Copper resistivity at `temp_c` [ohm*m], linear in temperature from 20 C.
+pub fn rho_cu(temp_c: f64) -> f64 {
+    RHO_CU_20 * (1.0 + ALPHA_CU * (temp_c - 20.0))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Wire {
     /// Bare copper diameter of one strand [mm].
@@ -62,14 +67,21 @@ pub struct Design {
     /// Id of the DC bias fit to use.
     #[serde(default)]
     pub bias_fit: String,
-    /// Multiplier on %mu (e.g. 47.4/55.2 to approximate the datasheet minimum curve).
+    /// Multiplier on %mu, e.g. 0.9 for the catalog's typical -10 % curve tolerance. (The T90-26
+    /// datasheet minimum 47.4 % against its nominal 55.2 % at 50 Oe is 0.859 of the datasheet fit,
+    /// but 0.932 of the catalog fit, which gives 50.8 % there.)
     #[serde(default = "one_f")]
     pub mu_factor: f64,
     #[serde(default)]
     pub wire: Wire,
-    /// Copper temperature for Rdc [C].
+    /// Copper temperature for Rdc [C] when `cu_temp_auto` is off.
     #[serde(default = "twenty")]
     pub cu_temp_c: f64,
+    /// Copper at the operating temperature: Rdc of each operating point is taken at the ambient
+    /// temperature plus the point's temperature rise (iterated, the rise depends on the copper
+    /// loss). Off: at `cu_temp_c`.
+    #[serde(default)]
+    pub cu_temp_auto: bool,
     /// Optional overrides for the stacked geometry.
     #[serde(default)]
     pub mlt_override_cm: Option<f64>,
@@ -172,6 +184,10 @@ impl Design {
     pub fn winding(&self) -> Winding {
         winding(self)
     }
+
+    pub fn winding_layout(&self) -> WindingLayout {
+        winding_layout(self)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -190,9 +206,24 @@ pub struct Winding {
     pub mlt_cm: f64,
     pub length_m: f64,
     pub area_mm2: f64,
+    /// DC resistance at `rdc_temp_c` [ohm].
     pub rdc_ohm: f64,
-    /// Skin depth in copper at the switching frequency (filled by analysis).
+    /// Copper temperature of `rdc_ohm` [C]: the design's copper temperature, or 20 C when the
+    /// copper follows the operating temperature (each operating point then has its own Rdc).
+    pub rdc_temp_c: f64,
+    /// Skin depth in copper at the switching frequency and `rdc_temp_c` (filled by analysis).
     pub skin_depth_mm: f64,
+}
+
+impl Winding {
+    /// DC resistance at the copper temperature `temp_c` [ohm] (infinite without copper).
+    pub fn rdc_at(&self, temp_c: f64) -> f64 {
+        if self.area_mm2 > 0.0 {
+            rho_cu(temp_c) * self.length_m / (self.area_mm2 * 1e-6)
+        } else {
+            f64::INFINITY
+        }
+    }
 }
 
 pub fn winding(d: &Design) -> Winding {
@@ -201,8 +232,11 @@ pub fn winding(d: &Design) -> Winding {
     let passes = d.turns * w.strands.max(1);
     let o = w.overall_mm();
     let id_w = d.core.id_wind_mm();
-    // Conductor centers lie on a circle of diameter (ID - o); each pass needs o of arc.
-    let inner_capacity = if o > 0.0 && id_w > o { (PI * (id_w - o) / o).floor() as u32 } else { 0 };
+    // Conductor centers lie on a circle of diameter (ID - o); each pass needs o of arc. As in the
+    // layout, the circle needs a radius of at least o/2 (a hole of at least 2*o), or conductors on
+    // opposite sides of the hole would overlap.
+    let r1 = (id_w - o) / 2.0;
+    let inner_capacity = if o > 0.0 && r1 >= o / 2.0 { (2.0 * PI * r1 / o).floor() as u32 } else { 0 };
     let (single, full) = match &d.core.winding_table {
         Some(t) => (
             t.interp_turns(&t.single_layer_turns, w.diameter_mm),
@@ -212,10 +246,8 @@ pub fn winding(d: &Design) -> Winding {
     };
     let fill = passes as f64 * PI / 4.0 * o * o / (ec.wa_cm2 * 100.0) * 100.0;
     let length_m = d.turns as f64 * ec.mlt_cm / 100.0;
-    let area = w.area_mm2();
-    let rho = RHO_CU_20 * (1.0 + ALPHA_CU * (d.cu_temp_c - 20.0));
-    let rdc = if area > 0.0 { rho * length_m / (area * 1e-6) } else { f64::INFINITY };
-    Winding {
+    let rdc_temp_c = if d.cu_temp_auto { 20.0 } else { d.cu_temp_c };
+    let mut out = Winding {
         passes,
         overall_mm: o,
         inner_capacity,
@@ -224,17 +256,119 @@ pub fn winding(d: &Design) -> Winding {
         window_fill_pct: fill,
         mlt_cm: ec.mlt_cm,
         length_m,
-        area_mm2: area,
-        rdc_ohm: rdc,
+        area_mm2: w.area_mm2(),
+        rdc_ohm: 0.0,
+        rdc_temp_c,
         skin_depth_mm: 0.0,
+    };
+    out.rdc_ohm = out.rdc_at(rdc_temp_c);
+    out
+}
+
+/// One layer of conductors on the inner circumference of the core.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WindingLayer {
+    /// 1 = the layer against the core.
+    pub index: u32,
+    /// Radius of the conductor centres [mm].
+    pub radius_mm: f64,
+    /// Conductors that fit side by side on this layer.
+    pub capacity: u32,
+    /// Conductors placed on this layer.
+    pub used: u32,
+}
+
+/// How the passes stack up on the inner circumference (where space runs out
+/// first). Layer k holds floor(2*pi*r_k / o) conductors with
+/// r_k = (ID - o)/2 - (k - 1)*o while r_k >= o/2, so layer 1 equals `Winding::inner_capacity`
+/// (0 and no layer for a hole narrower than 2*o).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WindingLayout {
+    pub turns: u32,
+    pub strands: u32,
+    pub passes: u32,
+    pub bare_mm: f64,
+    pub overall_mm: f64,
+    /// Nominal size of one core [mm].
+    pub od_mm: f64,
+    pub id_mm: f64,
+    pub ht_mm: f64,
+    /// Coated limits of one core [mm] (nominal when the data has none).
+    pub od_coated_max_mm: f64,
+    pub id_coated_min_mm: f64,
+    pub ht_coated_max_mm: f64,
+    pub stack: u32,
+    /// Nominal height of the stack [mm].
+    pub stack_ht_mm: f64,
+    /// Inner diameter used for winding (coated minimum) [mm].
+    pub id_wind_mm: f64,
+    pub layers: Vec<WindingLayer>,
+    /// True when every pass found a place before the hole closed.
+    pub fits_inside: bool,
+    /// Clear diameter left in the hole after the inner layers [mm].
+    pub hole_mm: f64,
+    /// Datasheet / catalog full-winding turns for this wire, and whether the passes stay within it.
+    pub table_full_winding: Option<f64>,
+    pub within_full_winding: Option<bool>,
+}
+
+pub fn winding_layout(d: &Design) -> WindingLayout {
+    let c = &d.core;
+    let w = &d.wire;
+    let strands = w.strands.max(1);
+    // Saturating: a wrapped product would report a huge winding as a few passes that fit.
+    let passes = d.turns.saturating_mul(strands);
+    let o = w.overall_mm();
+    let idw = c.id_wind_mm();
+    let mut layers = Vec::new();
+    let mut left = passes;
+    let mut k = 0u32;
+    while left > 0 && k < 200 && o > 0.0 {
+        let r = (idw - o) / 2.0 - k as f64 * o;
+        if r < o / 2.0 {
+            break;
+        }
+        let capacity = (2.0 * PI * r / o).floor() as u32;
+        if capacity == 0 {
+            break;
+        }
+        let used = left.min(capacity);
+        layers.push(WindingLayer { index: k + 1, radius_mm: r, capacity, used });
+        left -= used;
+        k += 1;
+    }
+    let full = c
+        .winding_table
+        .as_ref()
+        .and_then(|t| t.interp_turns(&t.full_winding_turns, w.diameter_mm));
+    let n = d.stack.max(1);
+    WindingLayout {
+        turns: d.turns,
+        strands,
+        passes,
+        bare_mm: w.diameter_mm,
+        overall_mm: o,
+        od_mm: c.od_mm,
+        id_mm: c.id_mm,
+        ht_mm: c.ht_mm,
+        od_coated_max_mm: c.od_max_coated_mm.unwrap_or(c.od_mm),
+        id_coated_min_mm: c.id_min_coated_mm.unwrap_or(c.id_mm),
+        ht_coated_max_mm: c.ht_max_coated_mm.unwrap_or(c.ht_mm),
+        stack: n,
+        stack_ht_mm: c.ht_mm * n as f64,
+        id_wind_mm: idw,
+        hole_mm: (idw - 2.0 * o * layers.len() as f64).max(0.0),
+        fits_inside: left == 0,
+        layers,
+        table_full_winding: full,
+        within_full_winding: full.map(|f| passes as f64 <= f + 1e-9),
     }
 }
 
 /// Skin depth of copper [mm] at frequency f [Hz] and temperature [C].
 pub fn skin_depth_mm(f_hz: f64, temp_c: f64) -> f64 {
-    let rho = RHO_CU_20 * (1.0 + ALPHA_CU * (temp_c - 20.0));
     if f_hz <= 0.0 {
         return f64::INFINITY;
     }
-    (rho / (PI * f_hz * MU0)).sqrt() * 1e3
+    (rho_cu(temp_c) / (PI * f_hz * MU0)).sqrt() * 1e3
 }

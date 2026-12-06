@@ -34,7 +34,15 @@ pub struct Library {
 }
 
 impl Library {
+    /// The built-in materials and cores, ready to use.
     pub fn builtin() -> Self {
+        let mut lib = Self::builtin_files();
+        lib.finish();
+        lib
+    }
+
+    /// The built-in files without the final pass: add user files to it, then call `finish`.
+    pub fn builtin_files() -> Self {
         let mut lib = Library::default();
         for s in BUILTIN_MATERIALS {
             lib.add_material_json(s, "builtin");
@@ -43,6 +51,18 @@ impl Library {
             lib.add_core_json(s, "builtin");
         }
         lib
+    }
+
+    /// Final pass once every file is added. A part without an AL tolerance of its own (the parts
+    /// of a catalog family) takes the tolerance of its material: the catalog gives it per
+    /// material (printed p.4).
+    pub fn finish(&mut self) {
+        let materials = &self.materials;
+        for c in self.cores.iter_mut().filter(|c| !(c.al_tol_pct > 0.0)) {
+            if let Some(m) = materials.iter().find(|m| m.id == c.material) {
+                c.al_tol_pct = m.al_tolerance_pct;
+            }
+        }
     }
 
     /// Adds or replaces (by id) a material from JSON text.
@@ -107,11 +127,21 @@ fn dc(label: &str, model: f64, reference: f64, unit: &str, source: &str) -> Data
     }
 }
 
+/// Source of a core value: the first of `keys` in the part's sources, else `fallback`.
+fn core_source(c: &CoreShape, keys: &[&str], fallback: &str) -> String {
+    keys.iter()
+        .find_map(|k| c.sources.get(*k).filter(|s| !s.trim().is_empty()).cloned())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
 /// Compares the model equations against the check points printed in the data.
 pub fn data_checks(m: &Material, c: &CoreShape) -> Vec<DataCheck> {
     let mut out = Vec::new();
-    if let Some(chk) = &m.dc_bias_check {
-        for f in &m.dc_bias {
+    // Each fit against the check point of its own document: the catalog fit against the catalog
+    // value when the material has one apart (mix -26: catalog p.1 51 %, T90-26 datasheet 55.2 %).
+    for f in &m.dc_bias {
+        let chk = if f.id == "catalog" { m.dc_bias_check_catalog.as_ref().or(m.dc_bias_check.as_ref()) } else { m.dc_bias_check.as_ref() };
+        if let Some(chk) = chk {
             out.push(dc(
                 &format!("%mu at {} Oe, fit '{}' vs nominal", chk.h_oe, f.id),
                 f.model.mu_pct(chk.h_oe),
@@ -131,12 +161,15 @@ pub fn data_checks(m: &Material, c: &CoreShape) -> Vec<DataCheck> {
         ));
     }
     // Ve = le * Ae consistency.
-    out.push(dc("Ve vs le*Ae", c.le_cm * c.ae_cm2, c.ve_cm3, "cm3", "datasheet geometry"));
-    // AL implied by mu_i and geometry.
+    let geometry = core_source(c, &["le_ae_ve", "geometry_al", "geometry"], "core data");
+    out.push(dc("Ve vs le*Ae", c.le_cm * c.ae_cm2, c.ve_cm3, "cm3", &geometry));
+    // AL implied by mu_i and geometry; the listed AL rules (cores are made to AL).
     let al = m.mu_i * crate::design::MU0 * (c.ae_cm2 * 1e-4) / (c.le_cm * 1e-2) * 1e9;
-    out.push(dc("AL from mu_i*mu0*Ae/le", al, c.al_nh, "nH/N2", "datasheet AL (cores are made to AL)"));
-    // Rdc of the datasheet winding table using MLT and the bare diameter.
+    let al_src = core_source(c, &["al_nh", "geometry_al"], "core data");
+    out.push(dc("AL from mu_i*mu0*Ae/le vs listed AL (cores are made to AL)", al, c.al_nh, "nH/N2", &al_src));
+    // Rdc of the winding table using MLT and the bare diameter.
     if let Some(t) = &c.winding_table {
+        let table_src = if t.source.trim().is_empty() { core_source(c, &["winding_table", "mlt_sa"], "winding table") } else { t.source.clone() };
         for (i, d) in t.diameter_mm.iter().enumerate() {
             if !t.full_winding_rdc_ohm.is_empty() && ((d - 0.8).abs() < 0.05 || (d - 0.5).abs() < 0.01) {
                 if let (Some(n), Some(r)) = (t.full_winding_turns.get(i), t.full_winding_rdc_ohm.get(i)) {
@@ -149,19 +182,20 @@ pub fn data_checks(m: &Material, c: &CoreShape) -> Vec<DataCheck> {
                         rdc,
                         *r,
                         "ohm",
-                        "datasheet winding table",
+                        &table_src,
                     ));
                 }
             }
         }
     }
-    // Temperature rise model vs the catalog dissipation table (T90: 1.88 W -> 40 C, SA 22.4).
+    // Temperature rise model of the material vs the catalog dissipation column (T90 row: 1.88 W
+    // for a 40 C rise on SA 22.4 cm2); the same check for every part.
     out.push(dc(
-        "dT for 1.88 W on 22.4 cm2 (catalog T90 row)",
+        "dT for 1.88 W on 22.4 cm2 (catalog T90 row, material model)",
         m.thermal.rise_c(1880.0, 22.4),
         40.0,
         "C",
-        "catalog winding table p.64-65",
+        "Micrometals T-series catalog, winding tables printed p.64-65 (PDF p.66-67)",
     ));
     out
 }

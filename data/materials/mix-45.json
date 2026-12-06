@@ -1,6 +1,6 @@
 {
   "id": "45",
-  "name": "Mix -45 (100u)",
+  "name": "Mix -45 (100\u00b5)",
   "vendor": "Micrometals",
   "mu_i": 100,
   "color_code": "Black/Black",
@@ -52,6 +52,8 @@
   "thermal": {
     "factor": 1.0,
     "exponent": 0.833,
-    "source": "Micrometals T-series catalog, printed p.37 (PDF p.39): temp-rise factor 1.000 C/(mW/cm^2), exponent 0.833"
+    "source": "Micrometals T-series catalog, printed p.37 (PDF p.39): temp-rise factor 1.000 C/(mW/cm^2), exponent 0.833",
+    "aging_c": 75,
+    "aging_source": "Micrometals T-series catalog, 'Temperature effects', printed p.3 (PDF p.5)"
   }
 }

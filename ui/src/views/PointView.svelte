@@ -1,7 +1,7 @@
 <script lang="ts">
   import { app, useCall } from '../lib/state.svelte';
   import type { LossSummary, Solution, EffectiveCore } from '../lib/types';
-  import { fx, sig, toCsv, within } from '../lib/format';
+  import { fx, milli, sig, toCsv, wholeTurns, within } from '../lib/format';
   import { exportFile } from '../lib/export';
   import { notify } from '../lib/notify.svelte';
   import DataTable from '../components/DataTable.svelte';
@@ -112,10 +112,12 @@
     ['Bpk = ΔB/2', (s) => s.bpk_g, 'G'],
     ['Core loss density', (s) => s.core_loss_mw_cm3, 'mW/cm³'],
     ['P core', (s) => s.p_core_mw, 'mW'],
-    ['Rdc', (s) => s.rdc_ohm * 1e3, 'mΩ'],
+    ['Copper temperature', (s) => s.cu_temp_c, '°C'],
+    ['Rdc at the copper temperature', (s) => milli(s.rdc_ohm), 'mΩ'],
     ['P copper (DC)', (s) => s.p_cu_mw, 'mW'],
     ['P total', (s) => s.p_total_mw, 'mW'],
     ['ΔT', (s) => s.dt_c, '°C'],
+    ['Core temperature = ambient + ΔT', (s) => s.t_core_c, '°C'],
     ['J', (s) => s.j_a_mm2, 'A/mm²'],
     ['Energy ½LIpk²', (s) => s.energy_uj, 'µJ'],
     ['Iterations', (s) => s.steps.length, ''],
@@ -149,7 +151,7 @@
       <span>Ipk max</span><b>{fx(Math.max(env.boost?.ipk_max.value ?? 0, env.buck?.ipk_max.value ?? 0), 2)}</b><i>A, OCP {app.conv.ocp_a}</i>
     </div>
     <div class="card {cls('fit_full')}">
-      <span>Passes / single layer / full</span><b>{L.winding.passes} / {L.winding.inner_capacity} / {fx(L.winding.table_full_winding, 0)}</b><i>{L.checks.find((c) => c.id === 'fit_inner')?.at}</i>
+      <span>Passes / single layer / full</span><b>{L.winding.passes} / {L.winding.inner_capacity} / {fx(wholeTurns(L.winding.table_full_winding), 0)}</b><i>{L.checks.find((c) => c.id === 'fit_inner')?.at}</i>
     </div>
     <div class="card"><span>Stack geometry</span><b>{fx(ec.ae_cm2, 3)}</b><i>cm² Ae · le {ec.le_cm} cm · Ve {fx(ec.ve_cm3, 2)} cm³</i></div>
   </div>
@@ -182,6 +184,7 @@
           header={['#', 'Ipk A', 'H Oe', '%µ', 'Leff µH', 'ΔI A', 'K', 'ΔL/L']}
           rows={stepRows(s)}
           csvRows={stepCsv(s)}
+          csvHeader={['#', 'Ipk A', 'H Oe', '%µ', 'µeff', 'Leff µH', 'ΔI A', 'K', 'ΔL/L']}
           highlight={s.steps.length - 1}
         />
         <div class="final">
@@ -195,6 +198,7 @@
           <div><span>Bpk</span><b>{fx(s.bpk_g, 1)} G</b></div>
           <div><span>P core + Cu</span><b>{fx(s.p_core_mw, 0)} + {fx(s.p_cu_mw, 0)} mW</b></div>
           <div><span>ΔT</span><b>{fx(s.dt_c, 1)} °C</b></div>
+          <div title="Copper temperature for Rdc, and core temperature = ambient + ΔT"><span>T copper · core</span><b>{fx(s.cu_temp_c, 1)} · {fx(s.t_core_c, 1)} °C</b></div>
           <div><span>Irms · J</span><b>{fx(s.irms, 3)} A · {fx(s.j_a_mm2, 2)} A/mm²</b></div>
         </div>
       </div>
