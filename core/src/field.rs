@@ -827,7 +827,7 @@ impl Panels {
 // ---- Copper plane: eddy currents of a finite thin sheet -----------------------------------------
 
 /// Grid nodes per side inside the board; the FFT grid is twice (NG + 1).
-const NG: usize = 63;
+const NG: usize = 127;
 const NF: usize = 2 * (NG + 1);
 
 /// Factors exp(-j 2 pi i / NF) of the forward transform.
@@ -869,18 +869,40 @@ fn fft(a: &mut [C], tw: &[C], inv: bool) {
 }
 
 fn fft2(a: &mut [C], inv: bool) {
+    fft2_rows(a, inv, NF);
+}
+
+/// 2D FFT. Empty rows of the input are skipped (forward); the inverse gives the first `rows` rows.
+fn fft2_rows(a: &mut [C], inv: bool, rows: usize) {
     let tw = twiddles();
-    for r in a.chunks_mut(NF) {
-        fft(r, &tw, inv);
-    }
-    let mut col = vec![C::ZERO; NF];
-    for i in 0..NF {
-        for j in 0..NF {
-            col[j] = a[j * NF + i];
+    if !inv {
+        for r in a.chunks_mut(NF) {
+            if r.iter().any(|c| c.re != 0.0 || c.im != 0.0) {
+                fft(r, &tw, false);
+            }
         }
-        fft(&mut col, &tw, inv);
+    }
+    // Columns in blocks, to stay in the cache.
+    const W: usize = 8;
+    let mut col = vec![C::ZERO; NF * W];
+    for i in (0..NF).step_by(W) {
         for j in 0..NF {
-            a[j * NF + i] = col[j];
+            for w in 0..W {
+                col[w * NF + j] = a[j * NF + i + w];
+            }
+        }
+        for c in col.chunks_mut(NF) {
+            fft(c, &tw, inv);
+        }
+        for j in 0..NF {
+            for w in 0..W {
+                a[j * NF + i + w] = col[w * NF + j];
+            }
+        }
+    }
+    if inv {
+        for r in a.chunks_mut(NF).take(rows) {
+            fft(r, &tw, true);
         }
     }
 }
@@ -984,7 +1006,7 @@ impl Sheet {
         for (x, k) in a.iter_mut().zip(&self.kk) {
             *x = *x * f(*k);
         }
-        fft2(&mut a, true);
+        fft2_rows(&mut a, true, NG + 1);
         let mut out = Vec::with_capacity(NG * NG);
         for j in 0..NG {
             out.extend_from_slice(&a[(j + 1) * NF + 1..(j + 1) * NF + 1 + NG]);
@@ -1026,8 +1048,9 @@ impl Sheet {
         out
     }
 
-    /// Stream function for the source field `bz` [T] on the nodes (GMRES, right preconditioned).
-    fn solve(&self, bz: &[C]) -> Vec<C> {
+    /// Stream function for the source field `bz` [T] on the nodes (GMRES, right preconditioned), to
+    /// a residual of 1e-4 of the field `scale` (root sum of squares over the nodes).
+    fn solve(&self, bz: &[C], scale: f64) -> Vec<C> {
         let n = NG * NG;
         let mut r: Vec<C> = bz.iter().map(|b| *b * C::new(0.0, -self.wst)).collect();
         self.tie(&mut r);
@@ -1035,6 +1058,10 @@ impl Sheet {
         let beta = nrm(&r);
         let mut x = vec![C::ZERO; n];
         if beta.is_nan() || beta <= 0.0 {
+            return x;
+        }
+        let stop = 1e-4 * scale * self.wst;
+        if beta < stop {
             return x;
         }
         const MAX: usize = 60;
@@ -1066,7 +1093,7 @@ impl Sheet {
             g[j] = c.conj() * gj;
             g.push(C::ZERO - s * gj);
             h.push(col);
-            if g[j + 1].abs() < 1e-5 * beta || nw < 1e-14 * beta {
+            if g[j + 1].abs() < stop || nw < 1e-14 * beta {
                 break;
             }
             v.push(w.iter().map(|c| c.scale(1.0 / nw)).collect());
@@ -1179,6 +1206,29 @@ struct Scene {
     sheet: Option<(Sheet, Vec<C>)>,
 }
 
+/// Bz [T] of the core on the plane nodes. The core is millimetres away and its field smooth there:
+/// it is evaluated on every second node, with cubic interpolation between.
+fn core_bz(panels: &Panels, s: &Sheet) -> Vec<C> {
+    const M: usize = NG.div_ceil(2) + 1; // nodes 0, 2, ... NG + 1, the board edge included
+    let c: Vec<C> = (0..M * M)
+        .map(|i| panels.h([(i % M) as f64 * 2.0 * s.dx, (i / M) as f64 * 2.0 * s.dy, s.z])[2].scale(MU0))
+        .collect();
+    // Value halfway between coarse nodes k and k + 1 of a line.
+    let mid = |k: usize, f: &dyn Fn(usize) -> C| {
+        if k == 0 {
+            f(0).scale(0.375) + f(1).scale(0.75) - f(2).scale(0.125)
+        } else if k + 2 == M {
+            f(k + 1).scale(0.375) + f(k).scale(0.75) - f(k - 1).scale(0.125)
+        } else {
+            (f(k) + f(k + 1)).scale(0.5625) - (f(k - 1) + f(k + 2)).scale(0.0625)
+        }
+    };
+    let fine = |i: usize, f: &dyn Fn(usize) -> C| if i % 2 == 0 { f(i / 2) } else { mid(i / 2, f) };
+    // Along x on the coarse rows, then along y.
+    let rows: Vec<C> = (0..M).flat_map(|j| (1..=NG).map(move |i| (i, j))).map(|(i, j)| fine(i, &|k| c[j * M + k])).collect();
+    (1..=NG).flat_map(|j| (0..NG).map(move |i| (i, j))).map(|(i, j)| fine(j, &|k| rows[k * NG + i])).collect()
+}
+
 /// Passes of the core <-> plane interaction.
 const COUPLING_PASSES: usize = 3;
 
@@ -1206,11 +1256,22 @@ impl Scene {
         let sheet = Sheet::new(s, g, 2.0 * PI * f_hz);
         let nodes: Vec<V3> = (0..NG * NG).map(|i| sheet.node(i)).collect();
         let wire_bz: Vec<f64> = nodes.iter().map(|x| MU0 * h_path(&sc.wire, rw, *x)[2]).collect();
+        // Later passes solve only for the change of the source field.
+        let mut psi = vec![C::ZERO; NG * NG];
+        let mut last = vec![C::ZERO; NG * NG];
+        let mut scale = 0.0;
         let mut spec = Vec::new();
         for pass in 0..COUPLING_PASSES {
-            let bz: Vec<C> =
-                nodes.iter().zip(&wire_bz).map(|(x, w)| sc.panels.h(*x)[2].scale(MU0) + C::new(*w, 0.0)).collect();
-            spec = sheet.spectrum(&sheet.solve(&bz));
+            let bz: Vec<C> = core_bz(&sc.panels, &sheet).iter().zip(&wire_bz).map(|(b, w)| *b + C::new(*w, 0.0)).collect();
+            if pass == 0 {
+                scale = bz.iter().map(|b| b.norm2()).sum::<f64>().sqrt();
+            }
+            let change: Vec<C> = bz.iter().zip(&last).map(|(a, b)| *a - *b).collect();
+            for (p, d) in psi.iter_mut().zip(sheet.solve(&change, scale)) {
+                *p += d;
+            }
+            last = bz;
+            spec = sheet.spectrum(&psi);
             if pass + 1 == COUPLING_PASSES {
                 break;
             }
@@ -1458,16 +1519,18 @@ pub fn field_compare(
     let g = geo(d)?;
     let e = excitation(d, conv, op, opts)?;
     let bem = CoreBem::new(&g, e.mu_r);
-    let one = |(mount, return_turn): (Mount, ReturnTurn)| {
-        let v = FieldSetup { mount, return_turn, ..s.clone() };
+    let one = |(mount, return_turn, plane): (Mount, ReturnTurn, bool)| {
+        let v = FieldSetup { mount, return_turn, plane, ..s.clone() };
         let sc = Scene::new(&g, &bem, e.mu_r, &v, conv.fsw_hz);
         let prof = sc.profile(&v);
-        FieldVariant { mount, return_turn, plane: s.plane, coupling: sc.coupling(&v, e.i1, conv.fsw_hz, &prof) }
+        FieldVariant { mount, return_turn, plane, coupling: sc.coupling(&v, e.i1, conv.fsw_hz, &prof) }
     };
-    let cases: Vec<(Mount, ReturnTurn)> = [Mount::Flat, Mount::Upright]
+    let mut cases: Vec<(Mount, ReturnTurn, bool)> = [Mount::Flat, Mount::Upright]
         .into_iter()
-        .flat_map(|m| [ReturnTurn::None, ReturnTurn::Face, ReturnTurn::Outside].map(|r| (m, r)))
+        .flat_map(|m| [ReturnTurn::None, ReturnTurn::Face, ReturnTurn::Outside].map(|r| (m, r, s.plane)))
         .collect();
+    // The arrangement in use with the plane switched the other way: what the plane does.
+    cases.push((s.mount, s.return_turn, !s.plane));
     #[cfg(target_arch = "wasm32")]
     return Ok(cases.into_iter().map(one).collect());
     #[cfg(not(target_arch = "wasm32"))]

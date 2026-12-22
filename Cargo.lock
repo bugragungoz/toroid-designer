@@ -3801,7 +3801,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toroid-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3809,7 +3809,7 @@ dependencies = [
 
 [[package]]
 name = "toroid-designer"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -3825,7 +3825,7 @@ dependencies = [
 
 [[package]]
 name = "toroid-wasm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "toroid-core",
 ]

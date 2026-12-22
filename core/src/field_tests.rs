@@ -176,7 +176,7 @@ fn sheet_matches_the_infinite_plane() {
         let zl = sh.z + h;
         let wire: Vec<V3> = (0..=360).map(|i| (i as f64).to_radians()).map(|t| [c + a * t.cos(), c + a * t.sin(), zl]).collect();
         let bz: Vec<C> = (0..NG * NG).map(|i| C::new(MU0 * h_path(&wire, 1e-5, sh.node(i))[2], 0.0)).collect();
-        let spec = sh.spectrum(&sh.solve(&bz));
+        let spec = sh.spectrum(&sh.solve(&bz, bz.iter().map(|b| b.norm2()).sum::<f64>().sqrt()));
         let kap = sh.wst * MU0 / 2.0;
         for (r, z) in [(0.0, sh.z + 1e-4), (12e-3, sh.z + 1e-4), (0.0, sh.z + 3e-3), (0.0, sh.z - 4e-3)] {
             // Bz = mu0*a/2 * int k J1(ka) J0(kr) e^(-k(h+dz)) * (-j kap/(k + j kap)) dk.
@@ -256,4 +256,41 @@ fn core_profile_follows_ampere_and_the_bias_curve() {
     // Small current: B = mu0 mu H.
     let q = core_profile(&d, 0.01);
     near("B", q.b_mt[20], d.effective_core().mu_from_al * q.h_oe[20] * 0.1, 0.01);
+}
+
+/// Coupling of the complete inductor (26 turns, gap, leads, core) into six loops on the board,
+/// against an independent finite volume solution: docs/winding_reference.py. The plane there is
+/// ideal and infinite, here thick copper at 5 MHz on a large board.
+#[test]
+fn whole_inductor_matches_the_finite_volume_solution() {
+    let d = dsg(2, 26);
+    let op = OperatingPoint { vin: 10.0, vout: 30.0, iout: 2.0 };
+    let loops = [(62., 30., 10., 5.), (60., 15., 10., 5.), (30., 52., 10., 5.), (50., 50., 6., 6.), (8., 8., 10., 5.), (30., 30., 6., 6.)];
+    use {Mount::*, ReturnTurn::*};
+    let cases = [
+        (Flat, None, false, [84.73, 68.12, 513.99, 247.06, 64.09, 1698.56]),
+        (Flat, Face, false, [3.46, 118.69, 582.59, 236.89, 50.63, 1417.79]),
+        (Flat, Outside, false, [62.10, 187.14, 497.28, 161.48, 166.99, 639.86]),
+        (Upright, None, false, [131.26, 120.51, 310.18, 91.14, 127.96, 2568.13]),
+        (Flat, None, true, [4.53, 9.66, 21.90, 0.11, 12.61, 521.65]),
+        (Flat, Face, true, [0.01, 6.59, 17.56, 3.56, 5.46, 498.55]),
+    ];
+    for (mount, return_turn, plane, want) in cases {
+        let (off, w) = if plane { (50.0, 160.0) } else { (0.0, 80.0) };
+        let s = FieldSetup {
+            board_w_mm: w, board_h_mm: w, x_mm: 30.0 + off, y_mm: 30.0 + off, mount, return_turn, plane,
+            plane_depth_mm: 1.6, plane_cu_um: 140.0, ..Default::default()
+        };
+        let g = geo(&d).unwrap();
+        let conv = Converter::default();
+        let mu = excitation(&d, &conv, &op, &SolveOptions::default()).unwrap().mu_r;
+        near("mu of the reference", mu, 49.73, 1e-3);
+        let sc = Scene::new(&g, &CoreBem::new(&g, mu), mu, &s, 5e6);
+        for ((x, y, w_mm, h_mm), want) in loops.iter().zip(want) {
+            let m = sc.victim(&Victim { x_mm: x + off, y_mm: y + off, w_mm: *w_mm, h_mm: *h_mm }, 0.0).0 * 1e12;
+            let tol = if plane { 0.07 } else { 0.025 } * want + 0.2;
+            println!("{mount:?} {return_turn:?} plane {plane} ({x}, {y}): {m:.2} pH, reference {want}");
+            assert!((m - want).abs() < tol, "{mount:?} {return_turn:?} plane {plane} ({x}, {y}): {m} pH, reference {want}");
+        }
+    }
 }

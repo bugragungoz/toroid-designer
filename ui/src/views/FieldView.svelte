@@ -92,8 +92,15 @@
   // ---- Comparison ----------------------------------------------------------------------------------
   const MOUNT: Record<Mount, string> = { flat: 'Flat', upright: 'Upright' };
   const RET: Record<ReturnTurn, string> = { none: 'Single pass', face: 'Return over the face', outside: 'Return around the outside' };
-  const rows = $derived(cq.data ? [...cq.data].sort((a, b) => a.coupling.v_mv - b.coupling.v_mv) : []);
+  const rows = $derived(cq.data ? cq.data.slice(0, 6).sort((a, b) => a.coupling.v_mv - b.coupling.v_mv) : []);
   const now = $derived(rows.find((v) => v.mount === s.mount && v.return_turn === s.return_turn));
+  /** Loop voltage without the plane over the voltage with it, for the arrangement in use. */
+  const planeGain = $derived.by(() => {
+    const other = cq.data?.[6];
+    if (!now || !other) return 0;
+    const [w, wo] = other.plane ? [other, now] : [now, other];
+    return w.coupling.v_mv > 0 ? wo.coupling.v_mv / w.coupling.v_mv : 0;
+  });
   function db(v: FieldVariant): string {
     if (!now || !(now.coupling.v_mv > 0) || !(v.coupling.v_mv > 0)) return '-';
     const x = 20 * Math.log10(v.coupling.v_mv / now.coupling.v_mv);
@@ -141,6 +148,10 @@
   const engineError = $derived(q.error ? q.error.replace(/^Error:\s*/, '') : '');
 </script>
 
+<p class="intro">
+  Place the inductor and a sensitive loop (feedback or current-sense trace and its return) as on your board. The page shows how much
+  noise the inductor's magnetic field puts into that loop, and which placement, mounting and wire ends lower it.
+</p>
 <div class="page">
   <div class="left">
     <div
@@ -179,6 +190,7 @@
         <span>Voltage induced in the victim loop</span>
         <b>{r ? volts(r.coupling.v_mv) : '-'}</b>
         <small>peak, at {fx(app.conv.fsw_hz / 1000, 0)} kHz{#if r}, from {sig(r.i1_a, 3)} A ripple fundamental{/if}</small>
+        <small>Compare it with the signal on that trace: microvolts do not matter to a 1 V feedback line, but can to a millivolt current sense.</small>
       </div>
       <dl>
         <div><dt>Mutual inductance</dt><dd>{r ? `${sig(r.coupling.m_nh * 1000, 3)} pH` : '-'}</dd></div>
@@ -206,6 +218,17 @@
 
       <h3>Copper plane</h3>
       <label class="chk"><input type="checkbox" bind:checked={app.field.plane} /><span>Solid plane under the inductor</span></label>
+      {#if planeGain > 0}
+        <p class="gain" class:off={!s.plane}>
+          {#if planeGain >= 1.12}
+            {s.plane ? 'The plane lowers' : 'A plane would lower'} the loop voltage {sig(planeGain, 2)} times ({(20 * Math.log10(planeGain)).toFixed(0)} dB).
+          {:else if planeGain > 0.89}
+            The plane makes no real difference for this loop.
+          {:else}
+            {s.plane ? 'The plane raises' : 'A plane would raise'} the voltage of this loop {sig(1 / planeGain, 2)} times.
+          {/if}
+        </p>
+      {/if}
       {#if s.plane}
         <NumField label="Depth below the top side" unit="mm" bind:value={app.field.plane_depth_mm} min={0.1} max={2} step={0.1} slider={false} hint="0.2 mm: layer 2 of a usual 4-layer board. 1.6 mm: bottom of a 2-layer board." />
         <NumField label="Copper" unit="µm" bind:value={app.field.plane_cu_um} min={17} max={140} step={1} slider={false} />
@@ -237,7 +260,7 @@
 
   <section class="box cmp">
     <h3>Which arrangement is quieter here?</h3>
-    <p class="sub">Same place, plane and loop. The order changes with the position of the loop. Differences under 2 dB are not significant. Click a row to use it.</p>
+    <p class="sub">Same place, plane and loop. The order changes with the position of the loop. Differences under 1 dB are not significant. Click a row to use it.</p>
     {#if rows.length}
       <div class="scroll">
         <table>
@@ -281,7 +304,8 @@
     <p>
       Solved in 3D at the switching frequency: the winding turn by turn with its gap and leads, the core with its permeability at the
       DC bias{#if r} (µr {fx(r.mu_r, 0)}){/if}, and the eddy currents in a plane of the board's size. The core part agrees with an independent
-      finite element solution within 2 %. With a plane, the loop voltage carries about ±2 dB of numerical error.
+      finite element solution within 2 %, and the whole inductor on a board with an independent finite volume solution within 5 %.
+      With a plane the loop voltage is within about 1 dB on boards up to 160 mm, except where it is almost zero.
     </p>
     <p>
       Left out: the switching loops and traces, the electric field of the SW nodes, other parts, cable and far-field radiation, and
@@ -291,6 +315,20 @@
 </div>
 
 <style>
+  .intro {
+    margin: 0 0 14px;
+    max-width: 110ch;
+    color: var(--fg-2);
+  }
+  .gain {
+    margin: 2px 0 6px;
+    padding: 6px 10px;
+    border-left: 2px solid var(--accent);
+    font-size: 12.5px;
+  }
+  .gain.off {
+    border-left-color: var(--line-strong);
+  }
   .page {
     display: grid;
     gap: 14px;

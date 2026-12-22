@@ -104,9 +104,17 @@ conducting sheet for the plane. `cargo test` repeats these checks.
 | L from the solved flux linkage, 2xT90-26, 26 turns | catalog AL·N², corrected for the catalog Ae | < 5 % |
 | Sheet with a finite size and conductivity | infinite conducting plane at 5, 50 and 500 kHz | < 1.5 % |
 
-Mesh convergence of the victim-loop coupling with a plane (six arrangements, three loop positions):
-a four times finer plane grid changes it by up to 1.9 dB, in most cases by less than 0.5 dB; a finer
-core mesh and more coupling passes by less than 1 dB. Not checked against a measurement.
+The complete inductor (2xT90-26, 26 turns, gap, leads, core at µr 49.7) was also solved with a second
+method that shares no code with the engine: finite volumes for the reduced scalar potential,
+`docs/winding_reference.py`. Coupling into six loops on the board:
+
+| Arrangement | Difference |
+|---|---|
+| Flat (three kinds of wire ends) and upright, no plane, 24 values of 3.5 to 2570 pH | ≤ 2.5 %, or 0.2 pH for the smallest |
+| Flat, two kinds of wire ends, ideal plane 1.6 mm below, 12 values | ≤ 6 %, or 0.2 pH for the smallest |
+
+Halving the cells of the plane grid once more changes the coupling on an 80 x 60 mm board by less than
+0.3 dB. Not checked against a measurement.
 
 The AC resistance is checked against Dowell's limits (1 at low frequency, one-layer and multilayer
 values), the duty-cycle factor of the eddy term against the mean square of dB/dt.
