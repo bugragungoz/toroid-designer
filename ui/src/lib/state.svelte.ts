@@ -2,7 +2,7 @@
 
 import { call } from './api';
 import { notify } from './notify.svelte';
-import type { Converter, CoreShape, Design, Library, Material, OperatingPoint, SolveOptions, Wire } from './types';
+import type { Converter, CoreShape, Design, FieldSetup, Library, Material, OperatingPoint, SolveOptions, Wire } from './types';
 
 /** One design in the comparison: overrides on top of the sidebar design. */
 export interface Variant {
@@ -19,19 +19,31 @@ export interface Variant {
 /** Kept for stored state from version 1. */
 export type LiConfig = Variant;
 
-export type Tab = 'overview' | 'point' | 'sweep' | 'compare' | 'map' | 'loss' | 'finder' | 'library' | 'data';
-/** Tabs in header order (Ctrl+1 ... Ctrl+9). */
-export const TABS: [Tab, string][] = [
-  ['overview', 'Overview'],
-  ['point', 'Operating point'],
-  ['sweep', 'Turns sweep'],
-  ['compare', 'Compare'],
-  ['map', 'Vin–Vout map'],
-  ['loss', 'Losses'],
-  ['finder', 'Core finder'],
-  ['library', 'Library'],
-  ['data', 'Data'],
+export type Tab = 'overview' | 'field' | 'point' | 'sweep' | 'compare' | 'map' | 'loss' | 'finder' | 'library' | 'data';
+/** Main sections in header order (Ctrl+1 ... Ctrl+4), each with its pages. */
+export const SECTIONS: { label: string; tabs: [Tab, string][] }[] = [
+  { label: 'Design', tabs: [['overview', 'Overview']] },
+  { label: 'PCB & EMI', tabs: [['field', 'PCB & EMI']] },
+  {
+    label: 'Analysis',
+    tabs: [
+      ['loss', 'Losses and limits'],
+      ['point', 'Operating points'],
+      ['map', 'Vin–Vout map'],
+      ['sweep', 'Turns sweep'],
+    ],
+  },
+  {
+    label: 'Cores',
+    tabs: [
+      ['finder', 'Core finder'],
+      ['compare', 'Compare'],
+      ['library', 'Library'],
+      ['data', 'Material data'],
+    ],
+  },
 ];
+export const TABS: [Tab, string][] = SECTIONS.flatMap((s) => s.tabs);
 /** Operating point shown by the overview (schematic, waveform, bias excursion). */
 export type PointKey = 'buck_ripple' | 'boost_current' | 'boost_ripple' | 'custom';
 export type ThemeId = 'bugra' | 'bugra-light' | 'mono';
@@ -44,8 +56,8 @@ const STORE_KEY = 'toroid-designer/v1';
  *  Everything else is a view setting (also saved in the file) or a per-user preference. */
 export const DESIGN_KEYS = [
   'projectName', 'notes', 'materialId', 'coreId', 'stack', 'turns', 'alOverrideOn', 'alOverride', 'alTolPct',
-  'biasFit', 'muFactor', 'wire', 'cuTemp', 'cuTempAuto', 'mltOverride', 'saOverride', 'conv', 'op', 'iterate', 'seed',
-  'configs',
+  'biasFit', 'muFactor', 'wire', 'cuTemp', 'cuTempAuto', 'acLoss', 'mltOverride', 'saOverride', 'conv', 'op', 'iterate', 'seed',
+  'configs', 'field',
 ] as const;
 /** Analysis and view settings saved with the project; changing them is not an unsaved change. */
 const VIEW_KEYS = [
@@ -87,6 +99,8 @@ const NOTES_MAX = 1_000_000;
 const ENUMS: Record<string, readonly string[]> = {
   'conv.topology': ['fsbb', 'buck', 'boost'],
   seed: ['target_k', 'l0'],
+  'field.mount': ['flat', 'upright'],
+  'field.return_turn': ['none', 'face', 'outside'],
   overviewPoint: ['buck_ripple', 'boost_current', 'boost_ripple', 'custom'],
   theme: ['bugra', 'bugra-light', 'mono'],
   exportLook: ['report', 'screen', 'bugra', 'bugra-light', 'mono'],
@@ -133,6 +147,12 @@ export const defaultConverter = (): Converter => ({
   dt_max_c: 40, j_max_a_mm2: 8, mu_min_pct: 40, t_amb_c: 25,
 });
 
+export const defaultField = (): FieldSetup => ({
+  board_w_mm: 80, board_h_mm: 60, x_mm: 30, y_mm: 30, rot_deg: 0, mount: 'flat', standoff_mm: 1, gap_deg: 30,
+  return_turn: 'none', plane: true, plane_depth_mm: 0.2, plane_cu_um: 35, keepout: false, keepout_mm: 1,
+  victim: { x_mm: 62, y_mm: 30, w_mm: 10, h_mm: 5 }, map_z_mm: 1,
+});
+
 class AppState {
   lib = $state<Library | null>(null);
   dirs = $state<string[]>([]);
@@ -166,6 +186,8 @@ class AppState {
   /** Copper at ambient + temperature rise (iterated by the engine). Projects of 0.1.x, which do not
    *  have it, open with it on. */
   cuTempAuto = $state(true);
+  /** AC resistance of the ripple and the duty cycle in the core loss (engine `ac_loss`). */
+  acLoss = $state(true);
   mltOverride = $state<number | null>(null);
   saOverride = $state<number | null>(null);
 
@@ -173,6 +195,9 @@ class AppState {
   op = $state<OperatingPoint>({ vin: 12, vout: 24, iout: 2 });
   iterate = $state(true);
   seed = $state<'target_k' | 'l0'>('target_k');
+
+  /** Placement on the board for the near-field page. */
+  field = $state<FieldSetup>(defaultField());
 
   configs = $state<Variant[]>([
     { id: 1, name: 'Single T90-26 (N=44)', coreId: 'T90-26', stack: 1, turns: 44, alOverride: null, wireD: null, strands: null, show: true },
@@ -236,6 +261,7 @@ class AppState {
       wire: { ...this.wire },
       cu_temp_c: this.cuTemp,
       cu_temp_auto: this.cuTempAuto,
+      ac_loss: this.acLoss,
       mlt_override_cm: this.mltOverride,
       sa_override_cm2: this.saOverride,
     };

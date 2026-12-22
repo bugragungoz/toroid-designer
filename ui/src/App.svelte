@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { app, useCall, TABS } from './lib/state.svelte';
+  import { app, useCall, SECTIONS, type Tab } from './lib/state.svelte';
   import { isTauri } from './lib/api';
   import { toast } from './lib/notify.svelte';
   import { live, verdict } from './lib/live.svelte';
@@ -13,6 +13,7 @@
   import About from './components/About.svelte';
   import Shortcuts from './components/Shortcuts.svelte';
   import OverviewView from './views/OverviewView.svelte';
+  import FieldView from './views/FieldView.svelte';
   import PointView from './views/PointView.svelte';
   import SweepView from './views/SweepView.svelte';
   import CompareView from './views/CompareView.svelte';
@@ -36,6 +37,16 @@
     void tick().then(() => requestAnimationFrame(() => mainEl?.scrollTo({ top: y })));
   });
   let error = $state('');
+
+  // Main sections: each one opens on the page last used in it.
+  const lastTab = new Map<number, Tab>();
+  const section = $derived(Math.max(0, SECTIONS.findIndex((s) => s.tabs.some(([t]) => t === app.tab))));
+  $effect(() => {
+    lastTab.set(section, app.tab);
+  });
+  function openSection(i: number) {
+    if (i !== section) app.tab = lastTab.get(i) ?? SECTIONS[i].tabs[0][0];
+  }
 
   onMount(async () => {
     try {
@@ -146,10 +157,10 @@
       e.preventDefault();
       app.redo();
     } else if (/^[1-9]$/.test(e.key) && !e.shiftKey) {
-      const t = TABS[Number(e.key) - 1];
-      if (t) {
+      const i = Number(e.key) - 1;
+      if (i < SECTIONS.length) {
         e.preventDefault();
-        app.tab = t[0];
+        openSection(i);
       }
     }
   }
@@ -176,8 +187,8 @@
       </button>
     </span>
     <nav>
-      {#each TABS as [id, label], i}
-        <button class:on={app.tab === id} onclick={() => (app.tab = id)} title="{label} (Ctrl+{i + 1})">{label}</button>
+      {#each SECTIONS as s, i (s.label)}
+        <button class:on={section === i} aria-current={section === i ? 'page' : undefined} onclick={() => openSection(i)} title="{s.label} (Ctrl+{i + 1})">{s.label}</button>
       {/each}
     </nav>
     <span class="ctx">
@@ -211,7 +222,15 @@
     <div class="body">
       <Sidebar />
       <main bind:this={mainEl} onscroll={() => mainEl && scrollPos.set(app.tab, mainEl.scrollTop)}>
+        {#if SECTIONS[section].tabs.length > 1}
+          <div class="subnav" role="group" aria-label={SECTIONS[section].label}>
+            {#each SECTIONS[section].tabs as [id, label] (id)}
+              <button class:on={app.tab === id} aria-current={app.tab === id ? 'page' : undefined} onclick={() => (app.tab = id)}>{label}</button>
+            {/each}
+          </div>
+        {/if}
         {#if app.tab === 'overview'}<OverviewView />
+        {:else if app.tab === 'field'}<FieldView />
         {:else if app.tab === 'point'}<PointView />
         {:else if app.tab === 'sweep'}<SweepView />
         {:else if app.tab === 'compare'}<CompareView />
@@ -227,7 +246,7 @@
   <footer>
     <span class="muted foot">
       <span class="path" title={app.filePath ?? ''}>{app.filePath ?? 'Not saved to a file'}</span>
-      <span>· Datasheet models at operating points, not a time-domain simulation · Engine: {isTauri ? 'native' : 'WebAssembly'}</span>
+      <span>· Engine: {isTauri ? 'native' : 'WebAssembly'}</span>
     </span>
     {#if toast.text}<span class:err={toast.error} class="toast">{toast.text}</span>{/if}
   </footer>
@@ -238,6 +257,28 @@
 <Shortcuts />
 
 <style>
+  .subnav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+    margin: -6px 0 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .subnav button {
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding: 7px 0;
+    color: var(--muted);
+  }
+  .subnav button:hover {
+    color: var(--fg);
+  }
+  .subnav button.on {
+    color: var(--fg);
+    border-bottom-color: var(--accent);
+  }
   .brand {
     min-width: 0;
   }

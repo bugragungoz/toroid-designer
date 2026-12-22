@@ -44,6 +44,11 @@ sonuçları doğrudan rapora girebilecek grafiklere döker.
   katman katman yerleştirilmiş, katalog renk kodu, kalan delik, ölçüler), seçilen çalışma
   noktasındaki anahtar durumlarıyla güç katı şeması, iL / vL dalga şekli, DC öngerilim eğrisi
   üzerindeki çalışma aralığı ve her kontrol için kullanım çubuğu.
+- **PCB & EMI:** bobinin kart üzerindeki manyetik yakın alanı 3B çözülür (sarım tur tur, DC
+  öngerilimdeki nüve geçirgenliği, bakır düzlemdeki girdap akımları) ve bobini sürükledikçe
+  yeniden çizilir. Kurban döngüde oluşan gerilimi, düşey kesiti ve uzaklığa göre alanı gösterir;
+  yatay ve dik montajı, tel uçlarının üç çıkış biçimiyle karşılaştırır. Yalnızca bobinin fsw'deki
+  manyetik alanıdır: anahtarlama döngüleri, SW düğümünün elektrik alanı ve ışıma dahil değildir.
 - **Projeler:** ad ve notlarla `.toroid` proje dosyaları; kaydet / farklı kaydet / aç, son
   dosyalar, kaydedilmemiş değişiklik işareti, geri al ve yinele. Proje dosyasına çift tıklamak
   dosyayı açar, uygulama zaten açıksa aynı pencerede.
@@ -79,9 +84,9 @@ sonuçları doğrudan rapora girebilecek grafiklere döker.
   klavye kısayolları (F1) ve elle güncelleme denetimi.
 - Kendi malzeme ve nüveleriniz yeniden derlemeden JSON dosyası olarak eklenir.
 
-| Devre ve dalga şekilleri | Karşılaştırma |
+| PCB & EMI | Karşılaştırma |
 |---|---|
-| ![Genel bakış: anahtarlama modunun şeması, bobin akımı ve gerilimi, DC öngerilim aralığı](docs/screenshot-circuit.png) | ![Karşılaştırma: aynı devrede 2xT90 nüvede yedi Micrometals malzemesi](docs/screenshot-compare.png) |
+| ![PCB & EMI: bobin ve kurban döngüyle kart üzerindeki yakın alan](docs/screenshot-field.png) | ![Karşılaştırma: aynı devrede 2xT90 nüvede yedi Micrometals malzemesi](docs/screenshot-compare.png) |
 
 | Çalışma noktası | Nüve bulucu |
 |---|---|

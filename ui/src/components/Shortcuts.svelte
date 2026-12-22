@@ -24,7 +24,7 @@
 </script>
 
 <script lang="ts">
-  import { app, TABS } from '../lib/state.svelte';
+  import { app, SECTIONS } from '../lib/state.svelte';
 
   /** One shortcut: `keys` lists alternatives; inside one, '+' joins a chord and ' ' separate keys. */
   interface Row {
@@ -78,7 +78,7 @@
       },
     ],
     [
-      { title: 'Tabs', rows: TABS.map(([, label], i) => ({ what: label, keys: [`Ctrl+${i + 1}`] })) },
+      { title: 'Pages', rows: SECTIONS.map((s, i) => ({ what: s.label, keys: [`Ctrl+${i + 1}`] })) },
       {
         title: 'Menus',
         rows: [

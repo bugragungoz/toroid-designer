@@ -45,6 +45,10 @@ that go straight into a report.
   with its winding (every pass placed layer by layer, catalog colour code, clear hole, dimensions),
   the power-stage schematic with the switch states of the chosen operating point, the iL / vL
   waveform, the operating excursion on the DC-bias curve and a utilisation bar for every check.
+- **PCB & EMI:** the magnetic near field of the inductor on your board, solved in 3D (winding turn
+  by turn, core permeability at the DC bias, eddy currents in a copper plane) and redrawn as you
+  drag it. Shows the voltage picked up by a victim loop, a vertical section and the field against
+  distance, and compares flat and upright mounting with three ways of bringing the wire ends out.
 - **Projects:** `.toroid` project files with a name and notes, save / save as / open, recent
   files, an unsaved-changes marker, undo and redo. Double-clicking a project file opens it, also
   in an already running window.
@@ -79,9 +83,9 @@ that go straight into a report.
   shortcuts (F1) and a manual update check.
 - Add your own materials and cores as JSON files without rebuilding.
 
-| Circuit and waveforms | Compare |
+| PCB & EMI | Compare |
 |---|---|
-| ![Overview: schematic of the switching mode, inductor current and voltage, DC-bias excursion](docs/screenshot-circuit.png) | ![Compare: the same circuit with seven Micrometals materials on 2xT90 cores](docs/screenshot-compare.png) |
+| ![PCB & EMI: near field over the board with the inductor and a victim loop](docs/screenshot-field.png) | ![Compare: the same circuit with seven Micrometals materials on 2xT90 cores](docs/screenshot-compare.png) |
 
 | Operating point | Core finder |
 |---|---|
@@ -107,8 +111,8 @@ may ask once: *More info* -> *Run anyway*.
 | Peak current | Ipk = IL + ΔI/2, iterated with L(Ipk) until Leff changes less than 0.01 % |
 | Ripple ratio | point K = ΔI / IL; mode K = ΔI_max / IL_max over the mode (TPS55289) |
 | Flux swing | ΔB [G] = V·ton·10⁸ / (N·Ae [cm²]), Bpk = ΔB/2 |
-| Core loss | P [mW/cm³] = f / (a/B³ + b/B^2.3 + c/B^1.65) + d·B²·f² |
-| Copper | Rdc = ρ(T)·N·MLT / A_cu, ρ(T) = 1.7241·10⁻⁸ Ω·m·(1 + 0.00393·(T − 20 °C)), Irms² = IL² + ΔI²/12 |
+| Core loss | P [mW/cm³] = f / (a/B³ + b/B^2.3 + c/B^1.65) + d·B²·f²; the last (eddy) term times 2/(π²·D·(1 − D)) for the triangular flux |
+| Copper | Rdc = ρ(T)·N·MLT / A_cu, ρ(T) = 1.7241·10⁻⁸ Ω·m·(1 + 0.00393·(T − 20 °C)), P = Rdc·(IL² + (Rac/Rdc)·ΔI²/12), Rac/Rdc from Dowell at fsw |
 | Copper temperature | T = Ta + ΔT(T), solved per point from the ambient Ta (default), or a fixed T |
 | Temperature rise | ΔT [°C] = (P [mW] / SA [cm²])^0.833, core temperature = Ta + ΔT |
 
@@ -129,11 +133,14 @@ catalog cross-checks for all materials and the reproduction of the design report
 - The catalog DC-bias fit holds on the range of the catalog graphs, 1 to 350 Oe (printed
   p.26-28); the curves are drawn up to there, and further only when an excursion goes beyond it,
   where they are extrapolated (the report notes it).
-- The core-loss formula is given for sine excitation; with the triangular flux of a converter it
-  is an approximation (about 15 % tolerance).
+- The core-loss formula is given for sine excitation (about 15 % tolerance). The eddy-current term
+  is corrected for the triangular flux and the duty cycle, the hysteresis term is not.
 - Not modelled: permeability against temperature and AC flux, thermal aging (shown as information
-  from the catalog's 75 °C), AC resistance of the winding (the skin depth is shown), DCM. Vin = Vout
+  from the catalog's 75 °C), the stray field of the core in the winding, DCM. Vin = Vout
   has zero ripple in this model.
+- The PCB & EMI page covers the inductor's own magnetic field at fsw. It leaves out the switching
+  loops, the electric field of the SW nodes, other parts, harmonics and radiation, which often
+  dominate the EMI of an FSBB. Use it to compare placements, not to predict a compliance result.
 
 ## Adding materials and cores
 

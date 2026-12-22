@@ -114,7 +114,7 @@
     ['P core', (s) => s.p_core_mw, 'mW'],
     ['Copper temperature', (s) => s.cu_temp_c, '°C'],
     ['Rdc at the copper temperature', (s) => milli(s.rdc_ohm), 'mΩ'],
-    ['P copper (DC)', (s) => s.p_cu_mw, 'mW'],
+    ['P copper', (s) => s.p_cu_mw, 'mW'],
     ['P total', (s) => s.p_total_mw, 'mW'],
     ['ΔT', (s) => s.dt_c, '°C'],
     ['Core temperature = ambient + ΔT', (s) => s.t_core_c, '°C'],

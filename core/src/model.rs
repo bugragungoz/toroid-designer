@@ -99,6 +99,23 @@ impl CoreLossModel {
             CoreLossModel::Steinmetz { k, alpha, beta, .. } => k * f_hz.powf(alpha) * b.powf(beta),
         }
     }
+
+    /// Loss density for a triangular flux with rise time `duty` / f instead of a sine of the same
+    /// peak. The mean of (dB/dt)^2 is 2 / (pi^2 D (1 - D)) times that of the sine (0.81 at
+    /// D = 0.5): the eddy-current term of the Micrometals formula scales with it, the hysteresis
+    /// term does not depend on the wave shape. The Steinmetz form takes the same factor as its
+    /// equivalent frequency (modified Steinmetz equation).
+    pub fn density_triangle(&self, bpk_g: f64, f_hz: f64, duty: f64) -> f64 {
+        let sine = self.density_mw_cm3(bpk_g, f_hz);
+        if !(duty > 0.0 && duty < 1.0) {
+            return sine;
+        }
+        let k = 2.0 / (PI * PI * duty * (1.0 - duty));
+        match *self {
+            CoreLossModel::Micrometals { d, .. } => sine + (k - 1.0) * d * bpk_g * bpk_g * f_hz * f_hz,
+            CoreLossModel::Steinmetz { alpha, .. } => sine * k.powf(alpha - 1.0),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

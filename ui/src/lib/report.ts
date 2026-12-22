@@ -977,7 +977,7 @@ function design(doc: Doc, d: ReportData): Html {
       (layout.within_full_winding === false ? ' (exceeded)' : ' (within)')
     : 'No table data for this core';
   const skin = finite(w.skin_depth_mm)
-    ? `${u(f(w.skin_depth_mm, 3), 'mm')}${dz.wire.diameter_mm > 2 * w.skin_depth_mm ? ' (strand above 2δ: the AC resistance of the ripple is higher than Rdc)' : ''}`
+    ? `${u(f(w.skin_depth_mm, 3), 'mm')}${dz.wire.diameter_mm > 2 * w.skin_depth_mm ? ' (strand above 2δ)' : ''}`
     : NONE;
   const windRows: [Part, Part][] = [
     ['Turns N', String(dz.turns)],
@@ -1182,7 +1182,7 @@ const OP_ROWS: [string, string, (s: Solution) => string][] = [
   ['Core loss', 'mW', (s) => f(s.p_core_mw, 0)],
   ['Copper temperature for Rdc', '°C', (s) => f(s.cu_temp_c, 1)],
   ['Rdc at the copper temperature', 'mΩ', (s) => f(milli(s.rdc_ohm), 2)],
-  ['Copper loss (DC)', 'mW', (s) => f(s.p_cu_mw, 0)],
+  ['Copper loss', 'mW', (s) => f(s.p_cu_mw, 0)],
   ['Total loss', 'mW', (s) => f(s.p_total_mw, 0)],
   ['Temperature rise ΔT', '°C', (s) => f(s.dt_c, 1)],
   ['Core temperature, ambient + ΔT', '°C', (s) => f(s.t_core_c, 1)],
@@ -1425,10 +1425,11 @@ function modelRows(d: ReportData): [Part, Part][] {
     ],
     ['Ripple ratio', 'point K = ΔI / IL; mode K = ΔI max / IL max over the mode (TPS55289)'],
     ['Flux swing', 'ΔB [G] = V·ton·10⁸ / (N·Ae [cm²]), Bpk = ΔB/2'],
-    ['Core loss', loss],
+    ['Core loss', loss + (dz.ac_loss ? '; the B²f² (eddy) term times 2/(π²·D·(1 − D)) for the triangular flux' : '')],
     [
       'Copper',
       'Rdc = ρ(T)·N·MLT / A_cu with ρ(T) = 1.7241·10⁻⁸ Ω·m·(1 + 0.00393·(T − 20 °C)), Irms² = IL² + ΔI²/12, ' +
+        (dz.ac_loss ? 'P = Rdc·(IL² + (Rac/Rdc)·ΔI²/12) with Rac/Rdc from Dowell for the layers in the hole at fsw, ' : 'P = Rdc·Irms², ') +
         (dz.cu_temp_auto ? 'T = ambient + ΔT (solved per point)' : `T = ${val(dz.cu_temp_c)} °C (fixed)`),
     ],
     [
@@ -1502,8 +1503,8 @@ ${kvTable(doc, 'Model equations', modelRows(d))}
 <li>The %µ curve is a nominal fit without production spread${spread ? ` (${spread.range}, ${spread.src})` : ''}. The %µ multiplier gives a simple worst case.</li>
 <li>AL has a production tolerance${partTol !== null ? ` of ±${val(partTol)} % for this part` : ''}${micro ? ' (catalog printed p.4)' : ''}. The checks use the AL tolerance set in the design, ${u(signed(dz.al_tol_pct, 1), '%')}${measured ? `, on the measured AL of ${u(val(dz.al_override_nh), 'nH/N²')}` : ''}.</li>
 ${micro ? html`<li>The catalog fit holds on the range of the catalog graphs, 1 to ${val(FIT_H_MAX_OE)} Oe (printed p.26-28).</li>` : ''}
-<li>The core-loss formula is given for sine excitation; with the triangular flux of a converter it is an approximation (about 15 % tolerance).</li>
-<li>Not modelled: permeability against temperature and AC flux, ${aging}, AC resistance of the winding (the skin depth is shown), DCM. Vin = Vout has zero ripple in this model.</li>
+<li>The core-loss formula is given for sine excitation (about 15 % tolerance).${dz.ac_loss ? ' The eddy-current term is corrected for the triangular flux and the duty cycle; the hysteresis term is not.' : ' With the triangular flux of a converter it is an approximation.'}</li>
+<li>Not modelled: permeability against temperature and AC flux, ${aging}, ${dz.ac_loss ? 'the stray field of the core in the winding' : 'AC resistance of the winding (the skin depth is shown)'}, DCM. Vin = Vout has zero ripple in this model.</li>
 </ul>
 ${table(doc, `Material model of ${mat?.name ?? 'the material'} (coefficients as stored in the data file)`, [{ h: 'Model', w: '30%' }, { h: 'Form', w: '16%' }, { h: 'Coefficients' }], coefRows, 'coef')}`;
 }

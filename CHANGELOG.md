@@ -2,6 +2,25 @@
 
 All notable changes to Toroid Designer. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- **PCB & EMI page:** magnetic near field of the inductor over and through the board, solved in 3D
+  and updated while dragging. Mounting, rotation, winding gap, wire ends, height, copper plane and
+  its opening; voltage in a victim loop; comparison of six arrangements; flux density across the
+  core at the peak current. Engine commands `field`, `field_compare` and `core_profile`.
+- **AC effects in the losses** (on by default, Model settings): AC resistance of the winding for the
+  ripple, and the eddy-current part of the core loss for a triangular flux at the actual duty
+  cycle. Losses of existing projects rise slightly; switch it off for the earlier numbers.
+
+### Changed
+
+- **Simpler interface:** four sections (Design, PCB & EMI, Analysis, Cores) instead of nine tabs,
+  Ctrl+1 to Ctrl+4. The start page shows four key figures and each limit once; the schematic and the
+  notes are collapsed. The sidebar puts ranges on one line and keeps rarely used inputs in Model
+  settings. The loss tables are no longer cut off.
+
 ## 0.2.0
 
 ### Added

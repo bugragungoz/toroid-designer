@@ -1,7 +1,7 @@
 //! Operating-point solver: fixed-point iteration of dI(L) -> Ipk -> H -> %mu -> Leff.
 
 use crate::converter::{Converter, Electrical, Mode, OperatingPoint};
-use crate::design::{skin_depth_mm, Design, Winding};
+use crate::design::{rac_ratio, skin_depth_mm, Design, Winding};
 use crate::model::h_oe;
 use serde::{Deserialize, Serialize};
 
@@ -93,6 +93,12 @@ pub struct Solution {
     /// DC resistance at `cu_temp_c` [ohm].
     pub rdc_ohm: f64,
     pub p_cu_mw: f64,
+    /// Part of `p_cu_mw` caused by the ripple, and the Rac / Rdc used for it (1 when the design
+    /// takes the DC resistance only, see `Design::ac_loss`).
+    #[serde(default)]
+    pub p_cu_ac_mw: f64,
+    #[serde(default)]
+    pub rac_rdc: f64,
     pub p_total_mw: f64,
     pub dt_c: f64,
     /// Core temperature: ambient + temperature rise [C].
@@ -175,11 +181,16 @@ pub fn solve(d: &Design, conv: &Converter, op: &OperatingPoint, opts: &SolveOpti
     let n = d.turns as f64;
     let delta_b = if n > 0.0 { el.vton * 1e8 / (n * ec.ae_cm2) } else { 0.0 };
     let bpk = delta_b / 2.0;
-    let pv = d.material.core_loss.density_mw_cm3(bpk, conv.fsw_hz);
+    let pv = if d.ac_loss {
+        d.material.core_loss.density_triangle(bpk, conv.fsw_hz, el.duty)
+    } else {
+        d.material.core_loss.density_mw_cm3(bpk, conv.fsw_hz)
+    };
     let p_core = pv * ec.ve_cm3;
     let w = d.winding();
-    let (cu_temp, rdc, p_cu, dt) = copper_and_rise(d, &w, conv.t_amb_c, irms, p_core, ec.sa_cm2);
+    let (cu_temp, rdc, p_cu, dt) = copper_and_rise(d, &w, conv, (el.il, di), p_core, ec.sa_cm2);
     let p_total = p_core + p_cu;
+    let rac = if d.ac_loss { rac_ratio(d, &w, conv.fsw_hz, cu_temp) } else { 1.0 };
     let h_ocp = h_oe(n, conv.ocp_a, ec.le_cm);
     let mu_ocp = d.mu_pct_at_h(h_ocp);
 
@@ -213,6 +224,8 @@ pub fn solve(d: &Design, conv: &Converter, op: &OperatingPoint, opts: &SolveOpti
         cu_temp_c: cu_temp,
         rdc_ohm: rdc,
         p_cu_mw: p_cu,
+        p_cu_ac_mw: di * di / 12.0 * rdc * rac * 1e3,
+        rac_rdc: rac,
         p_total_mw: p_total,
         dt_c: dt,
         t_core_c: conv.t_amb_c + dt,
@@ -237,10 +250,19 @@ pub fn solve(d: &Design, conv: &Converter, op: &OperatingPoint, opts: &SolveOpti
 /// has not settled after 100 steps (only for a rise of the order of 1e5 C or more) has no steady
 /// state in the model: it gets an infinite temperature, Rdc, copper loss and rise, so the rise check
 /// fails instead of reporting an unsettled number.
-fn copper_and_rise(d: &Design, w: &Winding, t_amb: f64, irms: f64, p_core: f64, sa_cm2: f64) -> (f64, f64, f64, f64) {
+fn copper_and_rise(
+    d: &Design,
+    w: &Winding,
+    conv: &Converter,
+    (il, di): (f64, f64),
+    p_core: f64,
+    sa_cm2: f64,
+) -> (f64, f64, f64, f64) {
+    let t_amb = conv.t_amb_c;
     let at = |t: f64| {
         let rdc = w.rdc_at(t);
-        let p_cu = irms * irms * rdc * 1e3;
+        let rac = if d.ac_loss { rac_ratio(d, w, conv.fsw_hz, t) } else { 1.0 };
+        let p_cu = (il * il + di * di / 12.0 * rac) * rdc * 1e3;
         (t, rdc, p_cu, d.material.thermal.rise_c(p_core + p_cu, sa_cm2))
     };
     if !d.cu_temp_auto {

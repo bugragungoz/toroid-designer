@@ -34,6 +34,12 @@ export function toCsv(header: string[], rows: unknown[][]): string {
   return [header.map(csvCell).join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\r\n') + '\r\n';
 }
 
+/** Voltage in mV as text with a fitting unit. */
+export function volts(mv: number | null | undefined): string {
+  if (mv === null || mv === undefined || !Number.isFinite(mv)) return '-';
+  return Math.abs(mv) < 1 ? `${sig(mv * 1000, 3)} µV` : `${sig(mv, 3)} mV`;
+}
+
 export function slug(s: string): string {
   return s
     .toLowerCase()

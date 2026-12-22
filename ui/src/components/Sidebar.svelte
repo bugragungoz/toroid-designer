@@ -3,9 +3,6 @@
   import CorePicker from './CorePicker.svelte';
   import CoreSearch from './CoreSearch.svelte';
   import { app, defaultConverter } from '../lib/state.svelte';
-  import { live } from '../lib/live.svelte';
-  import { paletteFor } from '../lib/chart';
-  import { drawCore } from '../lib/draw/core';
   import { PRESET_GROUPS, matchPreset, nearestAwg, presetById, wireMm } from '../lib/wire';
   import type { Topology } from '../lib/types';
   import { notify } from '../lib/notify.svelte';
@@ -31,35 +28,7 @@
     ['boost', 'Boost'],
   ];
 
-  let open = $state<Record<string, boolean>>({ core: true, winding: true, conv: true, op: false, limits: false, solver: false });
-
-  // Compact core preview of the working design (top view and one line of winding facts).
-  let pvW = $state(0);
-  /** Drawing width: the sidebar column, at most 260 px (about 285 px tall). */
-  const previewW = $derived(Math.max(160, Math.min(260, Math.floor(pvW) - 10)));
-  const preview = $derived.by(() => {
-    const L = live.layout;
-    const core = app.core;
-    const material = app.material;
-    if (!L || !core || !material || pvW <= 0) return null;
-    return drawCore({ core, material, layout: L, stack: app.stack }, paletteFor(app.theme), { variant: 'compact', width: previewW });
-  });
-  /** The layout on hand was computed for other inputs: a new one is on its way, or the engine
-   *  rejected the current inputs (the hints below say which). The preview is dimmed meanwhile. */
-  const previewStale = $derived.by(() => {
-    const L = live.layout;
-    const core = app.core;
-    if (!L || !core) return false;
-    return (
-      L.turns !== app.turns ||
-      L.strands !== app.wire.strands ||
-      L.stack !== app.stack ||
-      L.bare_mm !== app.wire.diameter_mm ||
-      L.od_mm !== core.od_mm ||
-      L.id_mm !== core.id_mm ||
-      L.ht_mm !== core.ht_mm
-    );
-  });
+  let open = $state<Record<string, boolean>>({ core: true, winding: true, conv: true, op: false, limits: false, model: false });
 
   // Wire size presets: the select shows the preset the bare diameter matches.
   const preset = $derived(matchPreset(app.wire.diameter_mm));
@@ -146,12 +115,12 @@
     const k = chk;
     const n = (...h: (Hint | null)[]) => h.filter((x) => x?.bad).length;
     return {
-      core: n(k.stack, k.al, k.alTol, k.mu),
-      winding: n(k.turns, k.wire, k.strands, k.build, k.cuTemp),
-      conv: n(k.vin, k.vout, k.iout, k.pmax, k.fsw, k.eta, k.ocp, k.kBuck, k.kBoost),
+      core: n(k.stack),
+      winding: n(k.turns, k.wire, k.strands),
+      conv: n(k.vin, k.vout, k.iout, k.pmax, k.fsw),
       op: n(k.opVin, k.opVout, k.opMode, k.opIout),
-      limits: n(k.amb, k.dt, k.j, k.muMin),
-      solver: 0,
+      limits: n(k.kBuck, k.kBoost, k.ocp, k.amb, k.dt, k.j, k.muMin),
+      model: n(k.al, k.alTol, k.mu, k.build, k.cuTemp, k.eta),
     } as Record<string, number>;
   });
 </script>
@@ -182,25 +151,116 @@
       <div class="gbody">
         <CoreSearch current={app.coreId} onpick={pickCore} />
         <CorePicker value={app.coreId} onchange={pickCore} />
-        <div class="pv" bind:clientWidth={pvW}>
-          {#if preview}
-            <button
-              class="preview"
-              class:stale={previewStale}
-              aria-busy={previewStale}
-              onclick={() => (app.tab = 'overview')}
-              title={previewStale ? 'Updating the preview. Open the overview' : 'Open the overview'}
-              aria-label="Core preview of {app.stack > 1 ? `${app.stack}× ` : ''}{app.coreId}, N {app.turns}. Open the overview"
-            >
-              {@html preview.svg}
-            </button>
-          {:else}
-            <div class="preview empty" style:height="{previewW + 33}px"><span>{live.error ? 'No preview for these inputs.' : 'Computing the winding…'}</span></div>
-          {/if}
-        </div>
-        {#if app.material?.description}<p class="hint">{app.material.description}</p>{/if}
-        <NumField label="Stacked cores" bind:value={app.stack} min={1} max={6} step={1} />
+        <NumField label="Stacked cores" bind:value={app.stack} min={1} max={6} step={1} slider={false} />
         {@render hint(chk.stack)}
+      </div>
+    {/if}
+  </section>
+
+  <section>
+    {@render head('winding', 'Winding', `N ${app.turns} · ${app.wire.strands}× ${wireMm(app.wire.diameter_mm)} mm`)}
+    {#if open.winding}
+      <div class="gbody">
+        <NumField label="Turns" bind:value={app.turns} min={1} max={200} step={1} />
+        {@render hint(chk.turns)}
+        <NumField label="Wire diameter (bare)" unit="mm" bind:value={app.wire.diameter_mm} min={0.05} max={3} step={0.01} slider={false} />
+        {@render hint(chk.wire)}
+        <label class="sel">
+          <span>Wire size</span>
+          <select
+            value={preset?.id ?? ''}
+            onchange={(e) => setPreset((e.currentTarget as HTMLSelectElement).value)}
+            title="Sets the bare diameter. AWG: d = 0.127 · 92^((36 − n)/39) mm."
+          >
+            {#if !preset}<option value="">{nearAwg ? `Custom, near AWG ${nearAwg.awg}` : 'Custom'}</option>{/if}
+            {#each PRESET_GROUPS as g}
+              <optgroup label={g.label}>
+                {#each g.items as w}<option value={w.id}>{w.label}</option>{/each}
+              </optgroup>
+            {/each}
+          </select>
+        </label>
+        <NumField label="Strands in parallel" bind:value={app.wire.strands} min={1} max={20} step={1} slider={false} />
+        {@render hint(chk.strands)}
+      </div>
+    {/if}
+  </section>
+
+  <section>
+    {@render head('conv', 'Converter', `${topologies.find((t) => t[0] === c.topology)?.[1]} · ${c.vin_min}–${c.vin_max} V → ${c.vout_min}–${c.vout_max} V`)}
+    {#if open.conv}
+      <div class="gbody">
+        <div class="seg" role="radiogroup" aria-label="Topology">
+          {#each topologies as [id, label]}
+            <button role="radio" aria-checked={c.topology === id} class:on={c.topology === id} onclick={() => (app.conv.topology = id)}>{label}</button>
+          {/each}
+        </div>
+        <div class="range">
+          <span>Vin</span>
+          <NumField bare label="Vin min" bind:value={app.conv.vin_min} min={0.5} max={100} step={0.1} slider={false} />
+          <i>to</i>
+          <NumField bare label="Vin max" unit="V" bind:value={app.conv.vin_max} min={0.5} max={100} step={0.1} slider={false} />
+        </div>
+        {@render hint(chk.vin)}
+        <div class="range">
+          <span>Vout</span>
+          <NumField bare label="Vout min" bind:value={app.conv.vout_min} min={0.5} max={100} step={0.1} slider={false} />
+          <i>to</i>
+          <NumField bare label="Vout max" unit="V" bind:value={app.conv.vout_max} min={0.5} max={100} step={0.1} slider={false} />
+        </div>
+        {@render hint(chk.vout)}
+        <NumField label="Iout max" unit="A" bind:value={app.conv.iout_max} min={0.1} max={30} step={0.05} slider={false} />
+        {@render hint(chk.iout)}
+        <NumField label="Pmax" unit="W" bind:value={app.conv.p_max} min={1} max={1000} step={1} slider={false} />
+        {@render hint(chk.pmax)}
+        <NumField label="fsw" unit="kHz" bind:value={() => app.conv.fsw_hz / 1000, (v) => (app.conv.fsw_hz = v * 1000)} min={10} max={500} step={1} slider={false} />
+        {@render hint(chk.fsw)}
+        <button class="ghost wide" onclick={() => (app.conv = defaultConverter())}>Reset to report defaults</button>
+      </div>
+    {/if}
+  </section>
+
+  <section>
+    {@render head('op', 'Custom point', `${app.op.vin} V → ${app.op.vout} V, ${app.op.iout} A`)}
+    {#if open.op}
+      <div class="gbody">
+        <NumField label="Vin" unit="V" bind:value={app.op.vin} min={c.vin_min} max={c.vin_max} step={0.1} />
+        {@render hint(chk.opVin)}
+        <NumField label="Vout" unit="V" bind:value={app.op.vout} min={c.vout_min} max={c.vout_max} step={0.1} />
+        {@render hint(chk.opVout)}
+        {@render hint(chk.opMode)}
+        <NumField label="Iout" unit="A" bind:value={app.op.iout} min={0} max={c.iout_max} step={0.05} />
+        {@render hint(chk.opIout)}
+      </div>
+    {/if}
+  </section>
+
+  <section>
+    {@render head('limits', 'Limits', `ΔT ${c.dt_max_c} °C · OCP ${c.ocp_a} A`)}
+    {#if open.limits}
+      <div class="gbody">
+        <NumField label="OCP" unit="A" bind:value={app.conv.ocp_a} min={0.5} max={60} step={0.1} slider={false} />
+        {@render hint(chk.ocp)}
+        {#if c.topology !== 'boost'}<NumField label="K limit, buck" bind:value={app.conv.k_buck_max} min={0.05} max={1.5} step={0.01} slider={false} />{/if}
+        {@render hint(chk.kBuck)}
+        {#if c.topology !== 'buck'}<NumField label="K limit, boost" bind:value={app.conv.k_boost_max} min={0.05} max={1.5} step={0.01} slider={false} />{/if}
+        {@render hint(chk.kBoost)}
+        <NumField label="Ambient temperature" unit="°C" bind:value={app.conv.t_amb_c} min={-40} max={125} step={1} slider={false} hint="Default 25 °C, as the Micrometals design software (catalog printed p.37). The core runs at ambient + rise, and so does the copper when it follows the rise." />
+        {@render hint(chk.amb)}
+        <NumField label="ΔT max" unit="°C" bind:value={app.conv.dt_max_c} min={5} max={100} step={1} slider={false} hint="Default 40 °C, as the Micrometals design software (catalog printed p.37)." />
+        {@render hint(chk.dt)}
+        <NumField label="Current density max" unit="A/mm²" bind:value={app.conv.j_max_a_mm2} min={1} max={20} step={0.5} slider={false} />
+        {@render hint(chk.j)}
+        <NumField label="%µ min at Ipk" unit="%" bind:value={app.conv.mu_min_pct} min={5} max={95} step={1} slider={false} hint="Default 40 %, as the Micrometals design software (catalog printed p.37)." />
+        {@render hint(chk.muMin)}
+      </div>
+    {/if}
+  </section>
+
+  <section>
+    {@render head('model', 'Model settings', app.alOverrideOn ? 'Measured AL' : 'Catalog AL')}
+    {#if open.model}
+      <div class="gbody">
         <label class="chk">
           <input type="checkbox" bind:checked={app.alOverrideOn} />
           <span>Use measured AL for the stack</span>
@@ -225,35 +285,8 @@
         </label>
         <NumField label="%µ multiplier" bind:value={app.muFactor} min={0.7} max={1.2} step={0.005} digits={3} hint="Scales the DC-bias curve. Catalog curve tolerance +20 % / -10 % (printed p.4)." />
         {@render hint(chk.mu)}
-      </div>
-    {/if}
-  </section>
-
-  <section>
-    {@render head('winding', 'Winding', `N ${app.turns} · ${app.wire.strands}× ${wireMm(app.wire.diameter_mm)} mm`)}
-    {#if open.winding}
-      <div class="gbody">
-        <NumField label="Turns" bind:value={app.turns} min={1} max={200} step={1} />
-        {@render hint(chk.turns)}
-        <NumField label="Wire diameter (bare)" unit="mm" bind:value={app.wire.diameter_mm} min={0.05} max={3} step={0.01} />
-        {@render hint(chk.wire)}
-        <label class="sel">
-          <span>Standard size</span>
-          <select
-            value={preset?.id ?? ''}
-            onchange={(e) => setPreset((e.currentTarget as HTMLSelectElement).value)}
-            title="Sets the bare diameter. AWG: d = 0.127 · 92^((36 − n)/39) mm."
-          >
-            {#if !preset}<option value="">{nearAwg ? `Custom, near AWG ${nearAwg.awg}` : 'Custom'}</option>{/if}
-            {#each PRESET_GROUPS as g}
-              <optgroup label={g.label}>
-                {#each g.items as w}<option value={w.id}>{w.label}</option>{/each}
-              </optgroup>
-            {/each}
-          </select>
-        </label>
-        <NumField label="Strands in parallel" bind:value={app.wire.strands} min={1} max={20} step={1} />
-        {@render hint(chk.strands)}
+        {#if c.topology !== 'buck'}<NumField label="Boost efficiency η" bind:value={app.conv.eta_boost} min={0.5} max={1} step={0.01} slider={false} />{/if}
+        {@render hint(chk.eta)}
         <NumField label="Insulation build" unit="mm" bind:value={app.wire.build_mm} min={0} max={0.3} step={0.005} digits={3} hint="Added to the bare diameter (overall = bare + build)." slider={false} />
         {@render hint(chk.build)}
         <label class="chk" title="Rdc at the operating temperature: ambient + rise, solved at every operating point (the rise depends on the copper loss).">
@@ -272,79 +305,10 @@
           hint={app.cuTempAuto ? 'Not used: the copper follows ambient + rise.' : 'Rdc at this fixed temperature. Winding-table Rdc values are at 20 °C.'}
         />
         {@render hint(chk.cuTemp)}
-      </div>
-    {/if}
-  </section>
-
-  <section>
-    {@render head('conv', 'Converter', `${topologies.find((t) => t[0] === c.topology)?.[1]} · ${c.vin_min}–${c.vin_max} V → ${c.vout_min}–${c.vout_max} V`)}
-    {#if open.conv}
-      <div class="gbody">
-        <div class="seg" role="radiogroup" aria-label="Topology">
-          {#each topologies as [id, label]}
-            <button role="radio" aria-checked={c.topology === id} class:on={c.topology === id} onclick={() => (app.conv.topology = id)}>{label}</button>
-          {/each}
-        </div>
-        <NumField label="Vin min" unit="V" bind:value={app.conv.vin_min} min={0.5} max={100} step={0.1} slider={false} />
-        <NumField label="Vin max" unit="V" bind:value={app.conv.vin_max} min={0.5} max={100} step={0.1} slider={false} />
-        {@render hint(chk.vin)}
-        <NumField label="Vout min" unit="V" bind:value={app.conv.vout_min} min={0.5} max={100} step={0.1} slider={false} />
-        <NumField label="Vout max" unit="V" bind:value={app.conv.vout_max} min={0.5} max={100} step={0.1} slider={false} />
-        {@render hint(chk.vout)}
-        <NumField label="Iout max" unit="A" bind:value={app.conv.iout_max} min={0.1} max={30} step={0.05} />
-        {@render hint(chk.iout)}
-        <NumField label="Pmax" unit="W" bind:value={app.conv.p_max} min={1} max={1000} step={1} />
-        {@render hint(chk.pmax)}
-        <NumField label="fsw" unit="kHz" bind:value={() => app.conv.fsw_hz / 1000, (v) => (app.conv.fsw_hz = v * 1000)} min={10} max={500} step={1} />
-        {@render hint(chk.fsw)}
-        {#if c.topology !== 'buck'}<NumField label="Boost efficiency η" bind:value={app.conv.eta_boost} min={0.5} max={1} step={0.01} slider={false} />{/if}
-        {@render hint(chk.eta)}
-        <NumField label="OCP" unit="A" bind:value={app.conv.ocp_a} min={0.5} max={60} step={0.1} slider={false} />
-        {@render hint(chk.ocp)}
-        {#if c.topology !== 'boost'}<NumField label="K limit, buck" bind:value={app.conv.k_buck_max} min={0.05} max={1.5} step={0.01} slider={false} />{/if}
-        {@render hint(chk.kBuck)}
-        {#if c.topology !== 'buck'}<NumField label="K limit, boost" bind:value={app.conv.k_boost_max} min={0.05} max={1.5} step={0.01} slider={false} />{/if}
-        {@render hint(chk.kBoost)}
-        <button class="ghost wide" onclick={() => (app.conv = defaultConverter())}>Reset to report defaults</button>
-      </div>
-    {/if}
-  </section>
-
-  <section>
-    {@render head('op', 'Custom point', `${app.op.vin} V → ${app.op.vout} V, ${app.op.iout} A`)}
-    {#if open.op}
-      <div class="gbody">
-        <NumField label="Vin" unit="V" bind:value={app.op.vin} min={c.vin_min} max={c.vin_max} step={0.1} />
-        {@render hint(chk.opVin)}
-        <NumField label="Vout" unit="V" bind:value={app.op.vout} min={c.vout_min} max={c.vout_max} step={0.1} />
-        {@render hint(chk.opVout)}
-        {@render hint(chk.opMode)}
-        <NumField label="Iout" unit="A" bind:value={app.op.iout} min={0} max={c.iout_max} step={0.05} />
-        {@render hint(chk.opIout)}
-      </div>
-    {/if}
-  </section>
-
-  <section>
-    {@render head('limits', 'Ambient and limits', `Ta ${c.t_amb_c} °C · ΔT ${c.dt_max_c} °C · J ${c.j_max_a_mm2} A/mm² · %µ ${c.mu_min_pct}`)}
-    {#if open.limits}
-      <div class="gbody">
-        <NumField label="Ambient temperature" unit="°C" bind:value={app.conv.t_amb_c} min={-40} max={125} step={1} slider={false} hint="Default 25 °C, as the Micrometals design software (catalog printed p.37). The core runs at ambient + rise, and so does the copper when it follows the rise." />
-        {@render hint(chk.amb)}
-        <NumField label="ΔT max" unit="°C" bind:value={app.conv.dt_max_c} min={5} max={100} step={1} slider={false} hint="Default 40 °C, as the Micrometals design software (catalog printed p.37)." />
-        {@render hint(chk.dt)}
-        <NumField label="Current density max" unit="A/mm²" bind:value={app.conv.j_max_a_mm2} min={1} max={20} step={0.5} slider={false} />
-        {@render hint(chk.j)}
-        <NumField label="%µ min at Ipk" unit="%" bind:value={app.conv.mu_min_pct} min={5} max={95} step={1} slider={false} hint="Default 40 %, as the Micrometals design software (catalog printed p.37)." />
-        {@render hint(chk.muMin)}
-      </div>
-    {/if}
-  </section>
-
-  <section>
-    {@render head('solver', 'Solver', app.iterate ? 'Converged' : 'First step')}
-    {#if open.solver}
-      <div class="gbody">
+        <label class="chk" title="Skin and proximity effect in the winding for the ripple (Dowell), and the eddy-current part of the core loss for a triangular flux at the actual duty cycle.">
+          <input type="checkbox" bind:checked={app.acLoss} />
+          <span>AC effects in the losses</span>
+        </label>
         <div class="seg">
           <button class:on={app.iterate} onclick={() => (app.iterate = true)}>Converged</button>
           <button class:on={!app.iterate} onclick={() => (app.iterate = false)}>First step (report)</button>
@@ -417,12 +381,6 @@
   .gbody {
     padding: 2px 6px 10px;
   }
-  .hint {
-    margin: 6px 0 2px;
-    font-size: 11.5px;
-    color: var(--muted);
-    line-height: 1.45;
-  }
   .check {
     margin: 0 0 4px;
     font-size: 11.5px;
@@ -432,39 +390,19 @@
   .check.bad {
     color: var(--bad);
   }
-  .pv {
-    margin: 8px 0 2px;
-  }
-  .preview {
+  .range {
     display: flex;
-    justify-content: center;
     align-items: center;
-    width: 100%;
-    padding: 4px;
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: var(--r-box);
+    gap: 7px;
+    padding: 4px 0;
+    font-size: 12.5px;
+    color: var(--fg-2);
   }
-  button.preview {
-    cursor: pointer;
+  .range span {
+    margin-right: auto;
   }
-  button.preview:hover {
-    background: var(--hover);
-    border-color: var(--line-strong);
-  }
-  .preview :global(svg) {
-    display: block;
-    max-width: 100%;
-    height: auto;
-    transition: opacity 120ms ease-out;
-  }
-  /* Dimmed only when the layout lags for longer than an ordinary update. */
-  .preview.stale :global(svg) {
-    opacity: 0.4;
-    transition-delay: 250ms;
-  }
-  .preview.empty {
-    font-size: 11.5px;
+  .range i {
+    font-style: normal;
     color: var(--muted);
   }
   .sel {

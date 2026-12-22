@@ -29,6 +29,7 @@ fn design(stack: u32, turns: u32, al_override: Option<f64>) -> Design {
         wire: Wire { diameter_mm: 0.8, strands: 2, build_mm: 0.06 },
         cu_temp_c: 20.0,
         cu_temp_auto: false,
+        ac_loss: false,
         mlt_override_cm: None,
         sa_override_cm2: None,
     }
@@ -891,4 +892,35 @@ fn inner_fit_counts_layers_like_the_layout() {
         .expect("a part with room for one layer");
     let f = fit(&one);
     assert!(f.at.ends_with("the hole fills after 1 layer"), "{}: {}", one.core.id, f.at);
+}
+
+#[test]
+fn ac_losses_of_the_ripple() {
+    use toroid_core::design::{dowell, rac_ratio};
+    // Dowell: series for thin layers, 1 + (5 p^2 - 1)/45 xi^4; skin limit xi for one thick layer.
+    for p in [1.0, 2.0, 4.0] {
+        close("thin", dowell(0.3, p), 1.0 + (5.0 * p * p - 1.0) / 45.0 * 0.3f64.powi(4));
+    }
+    assert!((dowell(12.0, 1.0) / 12.0 - 1.0).abs() < 1e-6 && dowell(1e4, 3.0).is_finite());
+
+    let d = design(2, 26, None);
+    let ac = Design { ac_loss: true, ..d.clone() };
+    let c = Converter::default();
+    let (a, b) = (solve(&d, &c, &boost(), &SolveOptions::default()), solve(&ac, &c, &boost(), &SolveOptions::default()));
+    assert_eq!(a.rac_rdc, 1.0);
+    assert!(b.rac_rdc > 1.5 && b.rac_rdc < 6.0, "{}", b.rac_rdc);
+    close("copper", b.p_cu_mw, (b.il * b.il + b.di * b.di / 12.0 * b.rac_rdc) * b.rdc_ohm * 1e3);
+    assert_eq!(b.rac_rdc, rac_ratio(&ac, &ac.winding(), c.fsw_hz, b.cu_temp_c));
+    // The inductance side does not change.
+    assert_eq!((a.l_uh, a.di, a.bpk_g), (b.l_uh, b.di, b.bpk_g));
+
+    // Eddy term by integration of (dB/dt)^2 over a sine and a triangle of the same peak.
+    let m = &d.material.core_loss;
+    let toroid_core::model::CoreLossModel::Micrometals { d: kd, .. } = *m else { panic!() };
+    for duty in [0.1, 0.5, 0.667] {
+        let tri = duty * (2.0f64 / duty).powi(2) + (1.0 - duty) * (2.0f64 / (1.0 - duty)).powi(2);
+        let sine = 2.0 * std::f64::consts::PI.powi(2);
+        let eddy = kd * 300.0f64.powi(2) * 5e4f64.powi(2);
+        close("triangle", m.density_triangle(300.0, 5e4, duty) - m.density_mw_cm3(300.0, 5e4), eddy * (tri / sine - 1.0));
+    }
 }

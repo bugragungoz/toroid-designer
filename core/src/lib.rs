@@ -10,6 +10,7 @@ pub mod analysis;
 pub mod api;
 pub mod converter;
 pub mod design;
+pub mod field;
 pub mod finder;
 pub mod library;
 pub mod model;

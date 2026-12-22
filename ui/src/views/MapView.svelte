@@ -17,7 +17,7 @@
     { id: 'l_uh', label: 'Effective inductance Leff', unit: 'µH', digits: 1 },
     { id: 'bpk_g', label: 'Peak AC flux density Bpk', unit: 'G', digits: 0 },
     { id: 'p_core_mw', label: 'Core loss', unit: 'mW', digits: 0 },
-    { id: 'p_cu_mw', label: 'Copper loss (DC)', unit: 'mW', digits: 0 },
+    { id: 'p_cu_mw', label: 'Copper loss', unit: 'mW', digits: 0 },
     { id: 'p_total_mw', label: 'Total loss', unit: 'mW', digits: 0 },
     { id: 'dt_c', label: 'Temperature rise ΔT', unit: '°C', digits: 1 },
   ];

@@ -10,6 +10,7 @@
     digits,
     hint = '',
     disabled = false,
+    bare = false,
   }: {
     label: string;
     value: number;
@@ -21,6 +22,8 @@
     digits?: number;
     hint?: string;
     disabled?: boolean;
+    /** Only the input box, for two values on one line. */
+    bare?: boolean;
   } = $props();
 
   const dec = $derived(digits ?? Math.max(0, -Math.floor(Math.log10(step) + 1e-9)));
@@ -38,9 +41,9 @@
   }
 </script>
 
-<div class="field" class:disabled title={hint}>
+<div class="field" class:disabled class:bare title={hint}>
   <div class="row">
-    <span class="label">{label}</span>
+    {#if !bare}<span class="label">{label}</span>{/if}
     <span class="input">
       <input
         type="text"
@@ -81,6 +84,15 @@
 <style>
   .field {
     padding: 5px 0 3px;
+  }
+  .bare {
+    padding: 0;
+  }
+  .bare input[type='text'] {
+    width: 52px;
+  }
+  .bare .unit {
+    min-width: 0;
   }
   .disabled {
     opacity: 0.45;

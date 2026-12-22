@@ -82,6 +82,11 @@ pub struct Design {
     /// loss). Off: at `cu_temp_c`.
     #[serde(default)]
     pub cu_temp_auto: bool,
+    /// Losses of the real waveform: AC resistance of the winding for the ripple (skin and
+    /// proximity effect, `rac_ratio`) and the eddy-current part of the core loss for a triangular
+    /// flux at the actual duty cycle. Off: DC resistance and the sine-wave core-loss fit.
+    #[serde(default)]
+    pub ac_loss: bool,
     /// Optional overrides for the stacked geometry.
     #[serde(default)]
     pub mlt_override_cm: Option<f64>,
@@ -371,4 +376,35 @@ pub fn skin_depth_mm(f_hz: f64, temp_c: f64) -> f64 {
         return f64::INFINITY;
     }
     (rho_cu(temp_c) / (PI * f_hz * MU0)).sqrt() * 1e3
+}
+
+/// Rac / Rdc of the winding at `f_hz` with the copper at `temp_c`: Dowell's equation for round
+/// wire (equivalent square conductor, porosity of the layer). Taken at the inner circumference,
+/// where the layers are most dense, so it is on the high side; a partly filled second layer
+/// counts with its share. 1 for a winding without a place in the hole.
+pub fn rac_ratio(d: &Design, w: &Winding, f_hz: f64, temp_c: f64) -> f64 {
+    let delta = skin_depth_mm(f_hz, temp_c);
+    if w.inner_capacity == 0 || w.passes == 0 || !delta.is_finite() || delta <= 0.0 {
+        return 1.0;
+    }
+    let side = d.wire.diameter_mm * (PI / 4.0).sqrt();
+    let radius = (d.core.id_wind_mm() - w.overall_mm) / 2.0;
+    let pitch = 2.0 * PI * radius / w.passes.min(w.inner_capacity) as f64;
+    let layers = (w.passes as f64 / w.inner_capacity as f64).max(1.0);
+    dowell(side * (side / pitch).min(1.0).sqrt() / delta, layers)
+}
+
+/// Dowell's AC resistance factor for a conductor height of `xi` skin depths in `layers` layers.
+pub fn dowell(xi: f64, layers: f64) -> f64 {
+    if xi < 0.02 {
+        return 1.0;
+    }
+    // Both ratios tend to 1; the hyperbolic functions would overflow.
+    let (skin, prox) = if xi > 40.0 {
+        (1.0, 1.0)
+    } else {
+        let x2 = 2.0 * xi;
+        ((x2.sinh() + x2.sin()) / (x2.cosh() - x2.cos()), (xi.sinh() - xi.sin()) / (xi.cosh() + xi.cos()))
+    };
+    xi * (skin + 2.0 / 3.0 * (layers * layers - 1.0) * prox)
 }

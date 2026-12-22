@@ -20,4 +20,8 @@ codegen-units = 1
 strip = true
 
 [profile.release.package.toroid-wasm]
-opt-level = "s"
+opt-level = 3
+
+# The field tests are numeric: optimised, they take seconds instead of minutes.
+[profile.test]
+opt-level = 2

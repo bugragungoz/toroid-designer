@@ -10,13 +10,12 @@
   import { app, useCall, type PointKey } from '../lib/state.svelte';
   import { live, verdict } from '../lib/live.svelte';
   import type { At, Check, Mode, ModeEnvelope, MuCurve, OperatingPoint, Solution, Waveform } from '../lib/types';
-  import { fx, milli, sig, wholeTurns, within } from '../lib/format';
+  import { fx, milli, sig, within } from '../lib/format';
   import { paletteFor, type Palette } from '../lib/chart';
   import { drawCore } from '../lib/draw/core';
   import { drawSchematic } from '../lib/draw/schematic';
   import { FIT_H_MAX_OE, biasOption, curvesInUseFirst, waveformCsv, waveformOption } from '../lib/draw/waveform';
   import type { Drawing } from '../lib/draw/svg';
-  import { saveProject } from '../lib/project';
   import { exportReport } from '../lib/report';
   import { notify } from '../lib/notify.svelte';
   import Figure from '../components/Figure.svelte';
@@ -436,10 +435,8 @@ ${c.note}` : ''}`,
   const leftover = $derived(lay && !lay.fits_inside ? Math.max(0, lay.passes - lay.layers.reduce((a, l) => a + l.used, 0)) : 0);
   const verdictTone = $derived<Tone>(live.error ? 'bad' : !v ? 'none' : v.failed > 0 || leftover > 0 ? 'bad' : 'ok');
 
-  /** Rows the verdict card always has room for, so the cards below do not move when checks start
-   *  or stop failing while values are typed. */
+  /** Failing rows shown before the rest is summed up. */
   const VERDICT_ROWS = 3;
-  const V_SKELETON = Array.from({ length: VERDICT_ROWS }, (_, i) => i);
   interface VRow {
     id: string;
     label: string;
@@ -452,8 +449,7 @@ ${c.note}` : ''}`,
     wide: boolean;
   }
   /** Verdict rows: a winding that does not fit and every failing check (the worst first), at most
-   *  four rows with the rest summed up in the last one; with every check passing, the three
-   *  tightest margins. */
+   *  four rows with the rest summed up in the last one. */
   const verdictRows = $derived.by((): VRow[] => {
     if (live.error || !v) return [];
     const rows: VRow[] = [];
@@ -469,7 +465,7 @@ ${c.note}` : ''}`,
         wide: true,
       });
     }
-    const src = failing.length ? failing : leftover > 0 ? [] : margins.filter((m) => !m.info && m.u !== null).slice(0, VERDICT_ROWS);
+    const src = failing;
     for (const m of src) rows.push({ id: m.id, label: m.label, value: m.value, limit: m.limit, pct: m.pct, bad: !m.pass, title: m.title, wide: false });
     if (rows.length <= VERDICT_ROWS + 1) return rows;
     const rest = rows.slice(VERDICT_ROWS);
@@ -528,16 +524,8 @@ ${c.note}` : ''}`,
     tone: Tone;
     help: string;
   }
-  const TILE_TITLES = [
-    'Inductance L0',
-    'Inductance at peak current',
-    '%µ at peak current',
-    'Ripple ratio K',
-    'Peak current',
-    'Losses and temperature rise',
-    'Current density',
-    'Winding',
-  ];
+  /** The four figures of the page; the other limits are in the margins. */
+  const TILE_TITLES = ['Inductance at peak current', 'Ripple ratio K', 'Peak current', 'Losses and temperature rise'];
 
   const kpis = $derived.by((): Kpi[] => {
     if (!L) return [];
@@ -545,18 +533,6 @@ ${c.note}` : ''}`,
     const conv = app.conv;
     const out: Kpi[] = [];
     const big = (value: string, unit: string, tone: Tone): KRow[] => [{ name: '', value, unit, note: '', tone }];
-
-    // Inductance without bias and the AL it comes from.
-    const tol = app.alTolPct;
-    const tolText = tol ? `, ${tol > 0 ? '+' : '−'}${val(Math.abs(tol))} %` : '';
-    out.push({
-      key: 'l0',
-      title: 'Inductance L0',
-      rows: big(sig(s0.l0_uh, 3), 'µH', 'none'),
-      sub: [`AL ${sig(s0.al_nh, 3)} nH/N², ${alMeasured ? 'measured' : 'catalog'}${tolText}`, `N ${app.turns} on ${part}`],
-      tone: 'none',
-      help: 'Zero-bias inductance L0 = AL·N² with the AL the engine uses: the catalog AL of the stack or the measured AL, with the AL tolerance.',
-    });
 
     // Lowest inductance over the range: at the highest DC bias.
     const lm = worstOf((e) => e.l_min, true);
@@ -571,18 +547,6 @@ ${c.note}` : ''}`,
         : ['No operating points in the range'],
       tone: 'none',
       help: 'Lowest effective inductance over the operating range (worst-case peak current, lowest %µ).',
-    });
-
-    // %µ at the worst-case peak current against the minimum.
-    const mc = checks.get('mu_min');
-    const mw = worstOf((e) => e.mu_min, true);
-    out.push({
-      key: 'mu',
-      title: '%µ at peak current',
-      rows: big(mc ? fx(checkValue(mc), 1) : '-', '%', toneOf(mc)),
-      sub: [`minimum ${val(mc?.limit ?? conv.mu_min_pct)} %`, mw ? `at ${where(mw.at)}` : 'No operating points in the range'],
-      tone: toneOf(mc),
-      help: 'Permeability left at the worst-case peak current, in % of the initial permeability, against the minimum in the acceptance limits.',
     });
 
     // Mode K of each mode of the topology against its limit.
@@ -642,79 +606,17 @@ ${c.note}` : ''}`,
       ],
       sub: [dw ? `${dw.at.value === Infinity ? 'No steady state' : ''} at ${where(dw.at)}`.trim() : 'No operating points in the range'],
       tone: toneOf(dc),
-      help: 'Highest total loss (core + copper, DC resistance) and temperature rise over the operating range.',
+      help: 'Highest total loss (core + copper) and temperature rise over the operating range.',
     });
 
-    // Current density.
-    // Worst case over the operating range of the topology, like the other checks.
-    const jc = checks.get('j');
-    const jw = worstOf((e) => e.j_max);
-    const jAt = jw ? `at ${where(jw.at)}` : 'No operating points in the range';
-    out.push({
-      key: 'j',
-      title: 'Current density',
-      rows: big(jc ? fx(checkValue(jc), 2) : '-', 'A/mm²', toneOf(jc)),
-      sub: [`limit ${val(jc?.limit ?? conv.j_max_a_mm2)} A/mm² · copper ${sig(L.winding.area_mm2, 3)} mm²`, jAt],
-      tone: toneOf(jc),
-      help: 'Highest RMS current (DC plus ripple) per copper cross-section of all strands over the operating range, at Iout max.',
-    });
-
-    // Winding build in the core hole.
-    if (lay) {
-      const nl = lay.layers.filter((l) => l.used > 0).length;
-      const fc = checks.get('fit_full');
-      const tone: Tone = !lay.fits_inside ? 'bad' : toneOf(fc);
-      const full = lay.table_full_winding;
-      const fitText = !lay.fits_inside
-        ? `${leftover} ${leftover === 1 ? 'pass does' : 'passes do'} not fit`
-        : full !== null && Number.isFinite(full)
-          ? `${lay.within_full_winding === false ? 'over' : 'within'} the full winding of ${fx(wholeTurns(full), 0)}`
-          : 'No catalog full-winding value';
-      out.push({
-        key: 'wind',
-        title: 'Winding',
-        rows: big(String(nl), nl === 1 ? 'layer' : 'layers', tone),
-        sub: [`${lay.passes} passes · hole ${fx(lay.hole_mm, 1)} mm`, fitText],
-        tone,
-        help: 'Layer-by-layer build of all passes (turns × strands) inside the core hole, the clear hole that is left, and the catalog full-winding value for this wire.',
-      });
-    } else {
-      out.push({ key: 'wind', title: 'Winding', rows: big('-', 'layers', 'none'), sub: ['Computing the layout…', ''], tone: 'none', help: '' });
-    }
     return out;
   });
 
   // ---- Project card --------------------------------------------------------------------------------
 
-  let notesEl = $state<HTMLTextAreaElement>();
-  let notesW = $state(0);
-  // The notes field is at least as tall as its text (measured at its natural size, so it can also
-  // shrink) and fills the rest of the card when the verdict beside it is taller.
-  $effect(() => {
-    void app.notes;
-    void notesW;
-    const el = notesEl;
-    if (!el) return;
-    el.style.flexGrow = '0';
-    el.style.minHeight = '0';
-    el.style.height = 'auto';
-    const h = el.scrollHeight + el.offsetHeight - el.clientHeight;
-    el.style.height = '';
-    el.style.flexGrow = '';
-    el.style.minHeight = `${Math.max(58, h)}px`;
-  });
-
   function nameBlur() {
     if (!app.projectName.trim()) app.projectName = 'Untitled';
   }
-
-  /** The project file as [folder with its separator, file name]: when the line is too narrow, the
-   *  folder is shortened first so the file name stays readable. */
-  const pathParts = $derived.by((): [string, string] => {
-    const p = app.filePath ?? '';
-    const k = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/'));
-    return [p.slice(0, k + 1), p.slice(k + 1)];
-  });
 
   async function doReport() {
     try {
@@ -784,43 +686,6 @@ ${c.note}` : ''}`,
 
 <div class="ov">
   <div class="grid">
-    <!-- Project -->
-    <section class="box proj a-proj" aria-label="Project">
-      <div class="proj-top">
-        <input
-          class="pname"
-          type="text"
-          bind:value={app.projectName}
-          onblur={nameBlur}
-          aria-label="Project name"
-          placeholder="Untitled"
-          spellcheck="false"
-          autocomplete="off"
-        />
-        <div class="acts">
-          <button class="ghost" onclick={() => void saveProject()} title="Save the project (Ctrl+S)">Save</button>
-          <button class="ghost" onclick={doReport} title="Export the HTML design report (Ctrl+E)">Export report</button>
-        </div>
-      </div>
-      <div class="meta">
-        {#if app.filePath}
-          <span class="path" title={app.filePath}><span class="p-dir">{pathParts[0]}</span><span class="p-file">{pathParts[1]}</span></span>
-        {:else}
-          <span class="path" title="The project has not been saved to a file yet">Not saved to a file</span>
-        {/if}
-        {#if app.dirty}<span class="dirty">Unsaved changes</span>{:else if app.filePath}<span class="saved">Saved</span>{/if}
-      </div>
-      <textarea
-        class="notes"
-        bind:this={notesEl}
-        bind:value={app.notes}
-        bind:clientWidth={notesW}
-        rows="2"
-        aria-label="Project notes"
-        placeholder="Notes: purpose of the design, measured values, decisions. Saved in the project file and printed in the report."
-      ></textarea>
-    </section>
-
     <!-- Verdict -->
     <section class="box verdict a-verdict" class:ok={verdictTone === 'ok'} class:bad={verdictTone === 'bad'} aria-label="Verdict">
       <div class="v-head">
@@ -857,23 +722,14 @@ ${c.note}` : ''}`,
             {:else if leftover > 0}
               All {v.total} checks pass, but the layer-by-layer build runs out of room in the core hole.
             {:else}
-              Worst case over the whole operating range. Tightest margins:
+              Worst case over the whole operating range.{margins[0] ? ` Tightest: ${lowerFirst(margins[0].label)}, ${margins[0].value} (limit ${margins[0].limit}).` : ''}
             {/if}
           </div>
         </div>
         <span class="v-busy" class:on={slow} aria-hidden={!slow}>Updating…</span>
       </div>
 
-      <!-- Room for three rows in every state (loading, result, error), so the height stays put. -->
-      {#if live.error}
-        <div class="v-list" aria-hidden="true"></div>
-      {:else if !v}
-        <ul class="v-list" aria-hidden="true">
-          {#each V_SKELETON as i (i)}
-            <li><span class="vl-label"><span class="sk sk-line"></span></span><span class="vl-v vl-wide"><span class="sk sk-val"></span></span></li>
-          {/each}
-        </ul>
-      {:else}
+      {#if !live.error && verdictRows.length}
         <ul class="v-list">
           {#each verdictRows as r (r.id)}
             <li class:bad={r.bad} title={r.title}>
@@ -898,8 +754,8 @@ ${c.note}` : ''}`,
           <span title="Converter">{convLine}</span>
         </div>
         <div class="acts">
-          <button class="ghost" onclick={() => (app.tab = 'loss')} title="Open the loss and limit table">Losses and limits</button>
-          <button class="ghost" onclick={() => (app.tab = 'point')} title="Open the operating points with every step">Operating points</button>
+          <button onclick={doReport} title="Export the HTML design report (Ctrl+E)">Export report</button>
+          <button class="primary" onclick={() => (app.tab = 'field')} title="Magnetic near field on the board">PCB &amp; EMI</button>
         </div>
       </div>
     </section>
@@ -1012,10 +868,6 @@ ${c.note}` : ''}`,
         {/if}
       </div>
 
-      <div class="a-sch" class:stale>
-        <Figure title="Power stage, {pointName}" draw={drawSch} maxHeight={360} />
-      </div>
-
       <div class="a-wave" class:stale>
         {#if wfOk}
           <Chart title={waveTitle} build={buildWave} csv={waveCsv} height={CH} note={WAVE_NOTE} />
@@ -1032,14 +884,21 @@ ${c.note}` : ''}`,
         {/if}
       </div>
     </section>
+
+    <details class="box more a-sch">
+      <summary>Power stage schematic</summary>
+      <div class:stale><Figure title="Power stage, {pointName}" draw={drawSch} maxHeight={360} /></div>
+    </details>
+    <details class="box more a-notes" open={app.notes !== ''}>
+      <summary>Project name and notes</summary>
+      <input class="pname" type="text" bind:value={app.projectName} onblur={nameBlur} aria-label="Project name" placeholder="Untitled" spellcheck="false" autocomplete="off" />
+      <textarea class="notes" bind:value={app.notes} rows="4" aria-label="Project notes" placeholder="Purpose, measured values, decisions. Saved in the project file and printed in the report."></textarea>
+    </details>
   </div>
 </div>
 
 <style>
-  /* ---- Layout. Container queries follow the width of the main area, not the window (the sidebar
-     takes 330 px): one column below 860 px; project and verdict side by side from 860 px with the
-     margins, the core drawing and the operating point below at full width; from 1440 px the core
-     drawing and the margins in one column beside the operating point. */
+  /* ---- Layout. Container queries follow the width of the main area, not the window. */
   .ov {
     container: ov / inline-size;
   }
@@ -1047,53 +906,31 @@ ${c.note}` : ''}`,
     display: grid;
     gap: 14px;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'proj' 'verdict' 'tiles' 'margins' 'core' 'op';
     align-items: start;
   }
-  .a-proj {
-    grid-area: proj;
-  }
-  .a-verdict {
-    grid-area: verdict;
-  }
-  .a-tiles {
-    grid-area: tiles;
+  .grid > * {
     min-width: 0;
   }
   .a-left {
-    display: contents;
+    display: grid;
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
   }
   .a-core {
-    grid-area: core;
     min-width: 0;
   }
-  .a-margins {
-    grid-area: margins;
-  }
-  .a-op {
-    grid-area: op;
-  }
-  @container ov (min-width: 860px) {
-    .grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-areas: 'proj verdict' 'tiles tiles' 'margins margins' 'core core' 'op op';
-    }
-    .a-proj,
-    .a-verdict {
-      align-self: stretch;
-    }
-  }
-  @container ov (min-width: 1440px) {
-    .grid {
-      grid-template-areas: 'proj verdict' 'tiles tiles' 'left op';
-    }
+  @container ov (min-width: 980px) {
     .a-left {
-      grid-area: left;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      min-width: 0;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     }
+  }
+  .more summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .more[open] summary {
+    margin-bottom: 10px;
   }
 
   .stale {
@@ -1101,29 +938,15 @@ ${c.note}` : ''}`,
     transition: opacity 150ms ease-out;
   }
 
-  /* ---- Project card ---- */
-  .proj {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-  }
-  .proj-top {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
   .pname {
-    flex: 1;
-    min-width: 0;
+    width: 100%;
     font: 600 18px/1.3 var(--sans);
     letter-spacing: -0.01em;
     color: var(--fg);
     background: transparent;
-    border: 1px solid transparent;
+    border: 1px solid var(--line);
     border-radius: var(--r-field);
     padding: 3px 8px;
-    margin-left: -9px;
   }
   .pname:hover {
     border-color: var(--line-strong);
@@ -1138,79 +961,17 @@ ${c.note}` : ''}`,
     flex-wrap: wrap;
     justify-content: flex-end;
   }
-  .meta {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-    font-size: 11.5px;
-  }
-  .path {
-    display: inline-flex;
-    min-width: 0;
-    font: 11.5px var(--mono);
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-  }
-  /* The folder gives way first; the file name is cut only when it alone is too long. */
-  .p-dir {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .p-file {
-    flex: 0 0 auto;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .dirty,
-  .saved {
-    flex: 0 0 auto;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .dirty {
-    color: var(--accent-ink);
-  }
-  .dirty::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-  .saved {
-    color: var(--muted);
-  }
   .notes {
     display: block;
-    flex: 1 0 auto;
     width: 100%;
-    min-height: 58px;
-    margin-top: 4px;
-    resize: none;
-    overflow: hidden;
+    margin-top: 8px;
+    resize: vertical;
     font: 12.5px/1.5 var(--sans);
     color: var(--fg);
     background: var(--input);
     border: 1px solid var(--line-strong);
     border-radius: var(--r-field);
     padding: 7px 10px;
-    outline: none;
-  }
-  .notes::placeholder {
-    color: var(--muted);
-  }
-  .notes:hover {
-    border-color: var(--control);
-  }
-  .notes:focus {
-    border-color: var(--accent-ink);
   }
 
   /* ---- Verdict ---- */
@@ -1286,7 +1047,6 @@ ${c.note}` : ''}`,
     grid-template-columns: minmax(0, 1fr) auto auto auto;
     align-content: start;
     column-gap: 14px;
-    min-height: 90px;
     max-width: 600px;
     margin: 0 0 0 46px;
     padding: 0;
@@ -1372,11 +1132,6 @@ ${c.note}` : ''}`,
   @container ov (min-width: 860px) {
     .tiles {
       grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-  @container ov (min-width: 2000px) {
-    .tiles {
-      grid-template-columns: repeat(8, minmax(0, 1fr));
     }
   }
   .tile {
@@ -1805,27 +1560,17 @@ ${c.note}` : ''}`,
     display: grid;
     gap: 14px;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'head' 'sch' 'wave' 'bias';
+    grid-template-areas: 'head' 'wave' 'bias';
     min-width: 0;
   }
-  @container ov (min-width: 860px) and (max-width: 1439.98px) {
+  @container ov (min-width: 860px) {
     .op {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-areas: 'head head' 'sch sch' 'wave bias';
-    }
-  }
-  @container ov (min-width: 2000px) {
-    .op {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-areas: 'head head' 'sch sch' 'wave bias';
+      grid-template-areas: 'head head' 'wave bias';
     }
   }
   .op-head {
     grid-area: head;
-    min-width: 0;
-  }
-  .a-sch {
-    grid-area: sch;
     min-width: 0;
   }
   .a-wave {

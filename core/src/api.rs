@@ -180,6 +180,23 @@ fn run(cmd: &str, args: &Value) -> Result<Value, String> {
             check_grid(&spec.grid)?;
             to(crate::finder::find_cores(&d, &cores, &mats, &conv, &opts, &spec))
         }
+        "field" | "field_compare" => {
+            let d: Design = arg(args, "design")?;
+            let conv: Converter = arg(args, "converter")?;
+            let op: OperatingPoint = arg(args, "op")?;
+            let opts: SolveOptions = arg_or(args, "opts", SolveOptions::default())?;
+            let setup: crate::field::FieldSetup = arg_or(args, "setup", Default::default())?;
+            if cmd == "field" {
+                to(crate::field::field(&d, &conv, &op, &opts, &setup)?)
+            } else {
+                to(crate::field::field_compare(&d, &conv, &op, &opts, &setup)?)
+            }
+        }
+        "core_profile" => {
+            let d: Design = arg(args, "design")?;
+            let i: f64 = arg(args, "i")?;
+            to(crate::field::core_profile(&d, i))
+        }
         "current_at_mu" => {
             let d: Design = arg(args, "design")?;
             let pct: f64 = arg(args, "pct")?;

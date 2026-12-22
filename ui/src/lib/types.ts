@@ -30,6 +30,8 @@ export interface Design {
   wire: Wire; cu_temp_c: number; mlt_override_cm: number | null; sa_override_cm2: number | null;
   /** Rdc at ambient + temperature rise (iterated) instead of at `cu_temp_c`. */
   cu_temp_auto: boolean;
+  /** AC resistance for the ripple and the triangular flux in the core loss. */
+  ac_loss: boolean;
 }
 export type Topology = 'fsbb' | 'buck' | 'boost';
 export interface Converter {
@@ -58,6 +60,8 @@ export interface Solution {
   /** Copper temperature of the point [C] and Rdc at it [ohm]. */
   cu_temp_c: number; rdc_ohm: number;
   p_cu_mw: number; p_total_mw: number; dt_c: number;
+  /** Ripple part of p_cu_mw and the Rac / Rdc used for it. */
+  p_cu_ac_mw: number; rac_rdc: number;
   /** Core temperature: ambient + rise [C]. */
   t_core_c: number; j_a_mm2: number; energy_uj: number;
   h_ocp_oe: number; mu_ocp_pct: number; l_ocp_uh: number; skin_depth_mm: number;
@@ -144,3 +148,29 @@ export interface WindingLayout {
   hole_mm: number;
   table_full_winding: number | null; within_full_winding: boolean | null;
 }
+
+export type Mount = 'flat' | 'upright';
+export type ReturnTurn = 'none' | 'face' | 'outside';
+/** Placement of the inductor on its board (`field`, `field_compare` commands); see core/src/field.rs. */
+export interface FieldSetup {
+  board_w_mm: number; board_h_mm: number; x_mm: number; y_mm: number; rot_deg: number; mount: Mount;
+  standoff_mm: number; gap_deg: number; return_turn: ReturnTurn;
+  plane: boolean; plane_depth_mm: number; plane_cu_um: number; keepout: boolean; keepout_mm: number;
+  victim: { x_mm: number; y_mm: number; w_mm: number; h_mm: number };
+  map_z_mm: number;
+}
+export interface FieldGrid {
+  nx: number; ny: number; x0_mm: number; y0_mm: number; dx_mm: number; dy_mm: number; b_ut: number[]; bz_ut: number[];
+}
+export interface Coupling { m_nh: number; v_mv: number; b_victim_ut: number; r10_mm: number | null }
+export interface FieldResult {
+  op: OperatingPoint; f_hz: number; di_a: number; i1_a: number; mu_r: number; skin_mm: number;
+  coupling: Coupling; board: FieldGrid; section: FieldGrid;
+  outline: {
+    od_mm: number; id_mm: number; ht_mm: number; wound_od_mm: number; wound_id_mm: number; wound_ht_mm: number;
+    zc_mm: number; pads: [[number, number], [number, number]];
+  };
+  r_mm: number[]; b_r_ut: number[];
+}
+export interface FieldVariant { mount: Mount; return_turn: ReturnTurn; plane: boolean; coupling: Coupling }
+export interface CoreProfile { i_a: number; r_mm: number[]; h_oe: number[]; mu_pct: number[]; b_mt: number[] }

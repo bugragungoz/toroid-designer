@@ -176,7 +176,7 @@
       <p class="muted">
         An independent project, not affiliated with, endorsed or sponsored by Micrometals, Inc. or Texas
         Instruments Incorporated. Core and material values are transcribed from public datasheets, each with a
-        page reference (Data tab). Results are verified only for the T90-26 core; check them against the
+        page reference (Cores, Material data). Results are verified only for the T90-26 core; check them against the
         datasheet and measurements.
       </p>
     </section>

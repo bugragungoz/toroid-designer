@@ -92,6 +92,25 @@ All values in the requirement table are reproduced within 0.5 % (`cargo test`):
 | Stack, 26 turns, AL 126 | buck K 0.558; boost K 0.436, Ipk 8.12 A | 0.5582; 0.4357, 8.119 (converged) |
 | L–I crossing, single 44 vs stack 26 | about 6.6 A | 6.624 A |
 
+## Near field (PCB & EMI page)
+
+`core/src/field.rs`: Biot-Savart for the winding, surface magnetic charges for the core, a thin
+conducting sheet for the plane. `cargo test` repeats these checks.
+
+| Check | Reference | Difference |
+|---|---|---|
+| Field of a loop around a µr 1 and µr 50 ring, 12 points | axisymmetric finite elements, `docs/field_reference.py` (two meshes agree within 0.05 %) | ≤ 1.6 % |
+| Normal flux through the core surface of a real winding | zero net flux | 0.8 % |
+| L from the solved flux linkage, 2xT90-26, 26 turns | catalog AL·N², corrected for the catalog Ae | < 5 % |
+| Sheet with a finite size and conductivity | infinite conducting plane at 5, 50 and 500 kHz | < 1.5 % |
+
+Mesh convergence of the victim-loop coupling with a plane (six arrangements, three loop positions):
+a four times finer plane grid changes it by up to 1.9 dB, in most cases by less than 0.5 dB; a finer
+core mesh and more coupling passes by less than 1 dB. Not checked against a measurement.
+
+The AC resistance is checked against Dowell's limits (1 at low frequency, one-layer and multilayer
+values), the duty-cycle factor of the eddy term against the mean square of dB/dt.
+
 ## Notes
 
 1. **Two different DC-bias fits.** The catalog fit (used in the report) and the T90-26

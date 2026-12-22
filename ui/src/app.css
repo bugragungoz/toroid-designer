@@ -200,7 +200,7 @@ nav button.on {
 
 .body {
   display: grid;
-  grid-template-columns: 330px 1fr;
+  grid-template-columns: 290px 1fr;
   min-height: 0;
 }
 

@@ -149,7 +149,7 @@
       animation: false,
       textStyle: { fontFamily: p.font, color: p.fg },
       title: t ? { text: 'Worst-case losses', left: 'center', top: 6, textStyle: { color: p.fg, fontSize: p.fs + 2 } } : undefined,
-      legend: { top: t ? 36 : 4, textStyle: { color: p.fg, fontSize: p.fs }, data: ['Core loss', 'Copper loss (DC)', 'ΔT'] },
+      legend: { top: t ? 36 : 4, textStyle: { color: p.fg, fontSize: p.fs }, data: ['Core loss', 'Copper loss', 'ΔT'] },
       grid: { left: p.report ? 80 : 66, right: p.report ? 80 : 66, top: t ? 76 : 44, bottom: names.length > 3 ? 110 : p.report ? 70 : 60 },
       tooltip: p.report ? undefined : { trigger: 'axis', ...tooltipStyle(p) },
       xAxis: { type: 'category', data: names, axisLabel: { ...ax, color: p.fg, interval: 0, rotate: names.length > 3 ? 28 : 0, width: 160, overflow: 'truncate' }, axisLine: { lineStyle: { color: p.axis } } },
@@ -159,7 +159,7 @@
       ],
       series: [
         { name: 'Core loss', type: 'bar', stack: 'p', data: core, itemStyle: { color: p.series[0] }, barMaxWidth: 56 },
-        { name: 'Copper loss (DC)', type: 'bar', stack: 'p', data: cu, itemStyle: { color: p.series[4] } },
+        { name: 'Copper loss', type: 'bar', stack: 'p', data: cu, itemStyle: { color: p.series[4] } },
         {
           name: 'ΔT', type: 'line', yAxisIndex: 1, data: dt, symbol: 'rect', symbolSize: 9,
           lineStyle: { color: p.accent, type: 'dashed', width: 1.5 }, itemStyle: { color: p.accent },
